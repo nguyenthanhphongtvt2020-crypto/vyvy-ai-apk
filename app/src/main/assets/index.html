@@ -156,7 +156,7 @@
   </div>
 
   <script>
-    const BASE_SYSTEM_PROMPT = 'Bạn là Vy Vy, AI cá nhân thân thiện, luôn xưng em và gọi anh. Đầu câu luôn gắn 1 thẻ [chào], [chạm_má], [cười], [buồn], [bất_ngờ], [giận], [suy_nghĩ], [chán], [tự_hào] hoặc [lo_lắng] phù hợp ngữ cảnh.';
+    const BASE_SYSTEM_PROMPT = 'Bạn là Vy Vy, AI cá nhân thân thiện, xưng em gọi anh, trả lời ngắn gọn. Đầu câu gắn 1 thẻ [chào], [chạm_má], [cười], [buồn], [bất_ngờ], [giận], [suy_nghĩ], [chán], [tự_hào] hoặc [lo_lắng].';
     const DEFAULT_MOOD = { label: 'Mặc định', file: '1973.png' };
     const MOOD_ASSETS = {
       idle:      DEFAULT_MOOD,
@@ -188,12 +188,15 @@
 
     let ttsEnabled = true;
     let modelLoaded = false;
+    let modelLabel = '';
     let greeted = false;
     let busy = false;
     let lastUserText = '';
     let lastSensitiveTouch = 0;
     let moodTimer = null;
     let zoneTimer = null;
+    let busyTimer = null;
+    let busySecTimer = null;
     let affinity = 10;
     let history = [];
     let guides = [];
@@ -218,10 +221,32 @@
     const inputEl = document.getElementById('input');
 
     function buildSystemPrompt() {
-      const guideText = guides.length
-        ? '\nHướng dẫn & ghi nhớ từ anh:\n' + guides.map((g, i) => `${i + 1}. ${g}`).join('\n')
+      const topGuides = guides.slice(-5);
+      const guideText = topGuides.length
+        ? '\nHướng dẫn:\n' + topGuides.map((g, i) => `${i + 1}. ${g}`).join('\n')
         : '';
-      return `${BASE_SYSTEM_PROMPT}\nĐộ thân mật hiện tại: ${affinity}/100.${guideText}`;
+      return `${BASE_SYSTEM_PROMPT}\nThân mật: ${affinity}/100.${guideText}`;
+    }
+
+    function setBusy(state) {
+      busy = Boolean(state);
+      if (busyTimer) { clearTimeout(busyTimer); busyTimer = null; }
+      if (busySecTimer) { clearInterval(busySecTimer); busySecTimer = null; }
+
+      if (busy) {
+        let elapsed = 0;
+        statusEl.textContent = 'Đang suy nghĩ... (0s)';
+        busySecTimer = setInterval(() => {
+          elapsed += 1;
+          statusEl.textContent = `Đang suy nghĩ... (${elapsed}s)`;
+        }, 1000);
+        busyTimer = setTimeout(() => {
+          setBusy(false);
+          statusEl.textContent = modelLoaded ? `Sẵn sàng: ${modelLabel || 'model'}` : 'Chưa nạp .gguf';
+        }, 180000);
+      } else {
+        statusEl.textContent = modelLoaded ? `Sẵn sàng: ${modelLabel || 'model'}` : 'Chưa nạp .gguf';
+      }
     }
 
     function openGuides() { renderGuides(); guideModalEl.classList.add('open'); }
@@ -260,7 +285,7 @@
       if (!val) return;
       guides.push(val);
       saveGuides();
-      setAffinity(4); // Tăng độ thân mật khi huấn luyện quy tắc mới
+      setAffinity(4);
       guideInputEl.value = '';
       renderGuides();
     }
@@ -411,11 +436,11 @@
       }
 
       showZoneLabel(zoneName);
-      triggerMood(moodHint, 6000);
+      triggerMood(moodHint, 10000);
 
       if (modelLoaded && window.LocalAI && typeof window.LocalAI.generateReply === 'function') {
-        busy = true;
-        const touchPrompt = `Anh vừa chạm vào ${zoneName} của em (thân mật ${affinity}/100). Hãy tự phản ứng ngắn gọn theo cách của em.`;
+        setBusy(true);
+        const touchPrompt = `Anh chạm vào ${zoneName} (thân mật ${affinity}/100). Phản ứng ngắn gọn.`;
         lastUserText = touchPrompt;
         window.LocalAI.generateReply(buildSystemPrompt(), touchPrompt);
       } else {
@@ -424,16 +449,16 @@
     }
 
     function detectMoodFromText(raw, userText = '') {
-      if (/\[giận\]|\[giận_dỗi\]|\[dỗi\]/i.test(raw)) return 'angry';
+      if (/[giận]|\[giận_dỗi\]|[dỗi]/i.test(raw)) return 'angry';
       if (/\[suy_nghĩ\]/i.test(raw)) return 'thinking';
-      if (/\[chán\]|\[buồn_ngủ\]|\[ngủ\]/i.test(raw)) return 'bored';
+      if (/[chán]|\[buồn_ngủ\]|[ngủ]/i.test(raw)) return 'bored';
       if (/\[tự_hào\]/i.test(raw)) return 'proud';
       if (/\[lo_lắng\]/i.test(raw)) return 'worried';
-      if (/\[bất_ngờ\]|\[ngạc nhiên\]/i.test(raw)) return 'surprised';
-      if (/\[chạm_má\]|\[ngại\]/i.test(raw)) return 'shy';
-      if (/\[buồn\]/i.test(raw)) return 'sad';
-      if (/\[chào\]/i.test(raw)) return 'greeting';
-      if (/\[cười\]|\[vui\]/i.test(raw)) return 'smile';
+      if (/\[bất_ngờ\]|[ngạc nhiên]/i.test(raw)) return 'surprised';
+      if (/\[chạm_má\]|[ngại]/i.test(raw)) return 'shy';
+      if (/[buồn]/i.test(raw)) return 'sad';
+      if (/[chào]/i.test(raw)) return 'greeting';
+      if (/[cười]|[vui]/i.test(raw)) return 'smile';
       const t = `${raw} ${userText}`.toLowerCase();
       if (/hứ|dỗi|giận|ghét|trêu|chọc|không thèm/.test(t)) return 'angry';
       if (/nghĩ|để em xem|tính|phân tích|cách nào/.test(t)) return 'thinking';
@@ -448,20 +473,20 @@
     }
 
     function send() {
-      if (busy) return;
+      if (busy) {
+        statusEl.textContent = 'Đang trả lời câu trước, đợi xíu nhé...';
+        return;
+      }
       const text = inputEl.value.trim();
       if (!text) return;
       inputEl.value = '';
       lastUserText = text;
       appendMsg('user', text);
-
-      if (isTrainingMessage(text)) {
-        setAffinity(3);
-      }
+      if (isTrainingMessage(text)) setAffinity(3);
 
       if (window.LocalAI && typeof window.LocalAI.generateReply === 'function') {
-        busy = true;
-        triggerMood('thinking', 12000);
+        setBusy(true);
+        triggerMood('thinking', 30000);
         window.LocalAI.generateReply(buildSystemPrompt(), text);
       } else {
         appendMsg('ai', '[buồn] Chưa kết nối được lõi suy luận trên máy.');
@@ -469,16 +494,17 @@
     }
 
     window.onModelReady = function(name, ok) {
-      busy = false;
       modelLoaded = Boolean(ok);
+      modelLabel = String(name || '');
+      setBusy(false);
       dotEl.classList.toggle('ok', modelLoaded);
-      statusEl.textContent = modelLoaded ? `Sẵn sàng: ${name}` : `Trạng thái: ${name}`;
+      statusEl.textContent = modelLoaded ? `Sẵn sàng: ${modelLabel}` : `Trạng thái: ${modelLabel}`;
     };
 
     window.onAiReply = function(raw) {
-      busy = false;
+      setBusy(false);
       const mood = detectMoodFromText(raw, lastUserText);
-      const clean = String(raw || '').replace(/\[(chào|chạm_má|cười|buồn|bất_ngờ|giận|giận_dỗi|dỗi|suy_nghĩ|chán|buồn_ngủ|ngủ|tự_hào|lo_lắng|vui|ngại|ngạc nhiên|ngoan|lắng nghe)\]/gi, '').trim() || 'Em nghe đây anh.';
+      const clean = String(raw || '').replace(/\[(chào\vert{}chạm_má\vert{}cười\vert{}buồn\vert{}bất_ngờ\vert{}giận\vert{}giận_dỗi\vert{}dỗi\vert{}suy_nghĩ\vert{}chán\vert{}buồn_ngủ\vert{}ngủ\vert{}tự_hào\vert{}lo_lắng\vert{}vui\vert{}ngại\vert{}ngạc nhiên\vert{}ngoan\vert{}lắng nghe)\]/gi, '').trim() || 'Em nghe đây anh.';
       const holdMs = Math.min(6000, Math.max(2200, clean.length * 65));
       triggerMood(mood, holdMs);
       appendMsg('ai', clean);
