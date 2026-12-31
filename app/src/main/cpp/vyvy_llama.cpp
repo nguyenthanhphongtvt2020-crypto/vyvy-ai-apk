@@ -1,6 +1,8 @@
 #include <jni.h>
 #include <string>
 #include <vector>
+#include <thread>
+#include <algorithm>
 #include <android/log.h>
 #include "llama.h"
 
@@ -39,10 +41,15 @@ Java_com_example_vyvyairi_LlamaBridge_nativeLoad(JNIEnv* env, jobject /*thiz*/, 
         return JNI_FALSE;
     }
 
+    unsigned int hw = std::thread::hardware_concurrency();
+    int threads = (hw > 0) ? std::min(6, std::max(2, (int)hw / 2)) : 4;
+
     llama_context_params cparams = llama_context_default_params();
-    cparams.n_ctx = 1024;
-    cparams.n_threads = 4;
-    cparams.n_threads_batch = 4;
+    cparams.n_ctx = 512;
+    cparams.n_batch = 256;
+    cparams.n_ubatch = 256;
+    cparams.n_threads = threads;
+    cparams.n_threads_batch = threads;
 
     g_ctx = llama_init_from_model(g_model, cparams);
     if (!g_ctx) {
@@ -51,7 +58,7 @@ Java_com_example_vyvyairi_LlamaBridge_nativeLoad(JNIEnv* env, jobject /*thiz*/, 
         return JNI_FALSE;
     }
 
-    LOGI("Da load model thanh cong");
+    LOGI("Da load model thanh cong (threads=%d)", threads);
     return JNI_TRUE;
 }
 
@@ -67,21 +74,38 @@ Java_com_example_vyvyairi_LlamaBridge_nativeGenerate(
     std::string prompt(cprompt ? cprompt : "");
     env->ReleaseStringUTFChars(jprompt, cprompt);
 
+    if (prompt.empty()) {
+        return env->NewStringUTF("[suy_nghĩ] Anh chưa nhập nội dung.");
+    }
+
     const llama_vocab* vocab = llama_model_get_vocab(g_model);
 
-    // Tokenize prompt
-    std::vector<llama_token> tokens(prompt.size() + 32);
+    int cap = (int)prompt.size() + 64;
+    std::vector<llama_token> tokens(cap);
     int n_tokens = llama_tokenize(vocab, prompt.c_str(), (int)prompt.size(), tokens.data(), (int)tokens.size(), true, true);
     if (n_tokens < 0) {
-        tokens.resize(-n_tokens);
+        tokens.resize(-n_tokens + 8);
         n_tokens = llama_tokenize(vocab, prompt.c_str(), (int)prompt.size(), tokens.data(), (int)tokens.size(), true, true);
     }
-    tokens.resize(n_tokens);
+    if (n_tokens <= 0) {
+        return env->NewStringUTF("[buồn] Không tách được token cho câu hỏi này.");
+    }
+
+    const int max_prompt_tokens = 384;
+    if (n_tokens > max_prompt_tokens) {
+        tokens.erase(tokens.begin(), tokens.begin() + (n_tokens - max_prompt_tokens));
+        n_tokens = max_prompt_tokens;
+    }
 
     llama_memory_clear(llama_get_memory(g_ctx), true);
-    llama_batch batch = llama_batch_get_one(tokens.data(), (int)tokens.size());
-    if (llama_decode(g_ctx, batch) != 0) {
-        return env->NewStringUTF("[buồn] Lỗi xử lý prompt trong llama.cpp.");
+
+    const int chunk_size = 256;
+    for (int i = 0; i < n_tokens; i += chunk_size) {
+        int cur_len = std::min(chunk_size, n_tokens - i);
+        llama_batch batch = llama_batch_get_one(tokens.data() + i, cur_len);
+        if (llama_decode(g_ctx, batch) != 0) {
+            return env->NewStringUTF("[buồn] Lỗi giải mã prompt trên lõi llama.cpp.");
+        }
     }
 
     llama_sampler* smpl = llama_sampler_chain_init(llama_sampler_chain_default_params());
@@ -90,7 +114,8 @@ Java_com_example_vyvyairi_LlamaBridge_nativeGenerate(
     llama_sampler_chain_add(smpl, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
 
     std::string output;
-    int limit = max_tokens > 0 ? max_tokens : 160;
+    int limit = (max_tokens > 0 && max_tokens <= 96) ? max_tokens : 64;
+
     for (int i = 0; i < limit; ++i) {
         llama_token tok = llama_sampler_sample(smpl, g_ctx, -1);
         if (llama_vocab_is_eog(vocab, tok)) break;
@@ -99,23 +124,40 @@ Java_com_example_vyvyairi_LlamaBridge_nativeGenerate(
         int n = llama_token_to_piece(vocab, tok, buf, sizeof(buf), 0, true);
         if (n > 0) output.append(buf, n);
 
-        // Dừng sớm nếu model bắt đầu sinh thẻ kết thúc lượt chat
-        if (output.find("<|im_end|>") != std::string::npos) {
-            output = output.substr(0, output.find("<|im_end|>"));
+        size_t end_pos = output.find("<|im_end|>");
+        if (end_pos != std::string::npos) {
+            output.erase(end_pos);
+            break;
+        }
+        size_t start_pos = output.find("<|im_start|>");
+        if (start_pos != std::string::npos) {
+            output.erase(start_pos);
             break;
         }
 
-        batch = llama_batch_get_one(&tok, 1);
-        if (llama_decode(g_ctx, batch) != 0) break;
+        llama_batch next_batch = llama_batch_get_one(&tok, 1);
+        if (llama_decode(g_ctx, next_batch) != 0) break;
     }
 
     llama_sampler_free(smpl);
+
+    while (!output.empty() && (output.front() == ' ' || output.front() == '\n' || output.front() == '\r')) {
+        output.erase(output.begin());
+    }
+    while (!output.empty() && (output.back() == ' ' || output.back() == '\n' || output.back() == '\r')) {
+        output.pop_back();
+    }
+
     if (output.empty()) {
-        output = "[suy_nghĩ] Em chưa nghĩ ra câu trả lời, anh nhắn lại thử nha.";
+        output = "[suy_nghĩ] Em chưa xuất được chữ, anh thử hỏi lại ngắn hơn nha.";
     }
     return env->NewStringUTF(output.c_str());
 }
 
+extern "C" JNIEXPORT void JNICALL
+Java_com_example_vyvyairi_LlamaBridge_nativeRelease(JNIEnv* /*env*/, jobject /*thiz*/) {
+    free_llama();
+}
 extern "C" JNIEXPORT void JNICALL
 Java_com_example_vyvyairi_LlamaBridge_nativeRelease(JNIEnv* /*env*/, jobject /*thiz*/) {
     free_llama();
