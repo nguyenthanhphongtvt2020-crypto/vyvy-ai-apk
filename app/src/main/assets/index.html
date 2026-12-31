@@ -157,7 +157,7 @@
 
   <script>
     const BASE_SYSTEM_PROMPT = 'Bạn là Vy Vy, AI cá nhân thân thiện, luôn xưng em và gọi anh. Đầu câu luôn gắn 1 thẻ [chào], [chạm_má], [cười], [buồn], [bất_ngờ], [giận], [suy_nghĩ], [chán], [tự_hào] hoặc [lo_lắng] phù hợp ngữ cảnh.';
-    const DEFAULT_MOOD = { label: 'Mặc định', file: 'avatar1.webp' };
+    const DEFAULT_MOOD = { label: 'Mặc định', file: '1973.png' };
     const MOOD_ASSETS = {
       idle:      DEFAULT_MOOD,
       greeting:  { label: 'Chào anh',   file: 'chào.webp' },
@@ -172,7 +172,6 @@
       worried:   { label: 'Lo lắng',    file: 'lo_lắng.webp' }
     };
     const ASCII_ALIAS = {
-      'avatar1.webp': 'avatar1.webp',
       '1973.png': '1973.png',
       'chào.webp': 'chao.webp',
       'chạm_má.webp': 'cham_ma.webp',
@@ -189,6 +188,7 @@
 
     let ttsEnabled = true;
     let greeted = false;
+    let busy = false;
     let lastUserText = '';
     let lastSensitiveTouch = 0;
     let moodTimer = null;
@@ -277,11 +277,9 @@
         clean,
         encoded,
         ascii,
+        '1973.png',
         `vyvy/${clean}`,
         `vyvy/${ascii}`,
-        'avatar1.webp',
-        '1973.png',
-        'vyvy/avatar1.webp',
         'vyvy/1973.png'
       ])];
     }
@@ -443,6 +441,7 @@
     }
 
     function send() {
+      if (busy) return;
       const text = inputEl.value.trim();
       if (!text) return;
       inputEl.value = '';
@@ -450,6 +449,8 @@
       appendMsg('user', text);
       if (/cảm ơn|thương|yêu|giỏi|dễ thương|xin lỗi/.test(text.toLowerCase())) setAffinity(3);
       if (window.LocalAI && typeof window.LocalAI.generateReply === 'function') {
+        busy = true;
+        triggerMood('thinking', 12000);
         window.LocalAI.generateReply(buildSystemPrompt(), text);
       } else {
         appendMsg('ai', '[buồn] Chưa kết nối được lõi suy luận trên máy.');
@@ -457,13 +458,15 @@
     }
 
     window.onModelReady = function(name, ok) {
+      busy = false;
       dotEl.classList.toggle('ok', Boolean(ok));
-      statusEl.textContent = ok ? `Sẵn sàng: ${name}` : `Đã chép: ${name}`;
+      statusEl.textContent = ok ? `Sẵn sàng: ${name}` : `Trạng thái: ${name}`;
     };
 
     window.onAiReply = function(raw) {
+      busy = false;
       const mood = detectMoodFromText(raw, lastUserText);
-      const clean = String(raw || '').replace(/\[(chào|chạm_má|cười|buồn|bất_ngờ|giận|giận_dỗi|dỗi|suy_nghĩ|chán|buồn_ngủ|ngủ|tự_hào|lo_lắng|vui|ngại|ngạc nhiên|ngoan|lắng nghe)\]/gi, '').trim();
+      const clean = String(raw || '').replace(/\[(chào|chạm_má|cười|buồn|bất_ngờ|giận|giận_dỗi|dỗi|suy_nghĩ|chán|buồn_ngủ|ngủ|tự_hào|lo_lắng|vui|ngại|ngạc nhiên|ngoan|lắng nghe)\]/gi, '').trim() || 'Em nghe đây anh.';
       const holdMs = Math.min(6000, Math.max(2200, clean.length * 65));
       triggerMood(mood, holdMs);
       appendMsg('ai', clean);
