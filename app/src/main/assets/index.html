@@ -118,10 +118,10 @@
       <span id="bondPill" class="bond-pill">Thân: 10</span>
     </div>
     <div class="top-actions">
-      <button class="btn" onclick="openGuides()">Ghi nhớ</button>
-      <button class="btn" id="ttsBtn" onclick="toggleTts()">Voice: Bật</button>
-      <button class="btn" onclick="pickModel()">.gguf</button>
-      <button class="btn" onclick="clearChat()">Xóa</button>
+      <button class="btn" id="guideBtn">Ghi nhớ</button>
+      <button class="btn" id="ttsBtn">Voice: Bật</button>
+      <button class="btn" id="modelBtn">.gguf</button>
+      <button class="btn" id="clearBtn">Xóa</button>
     </div>
   </div>
 
@@ -136,20 +136,20 @@
   <div class="chat">
     <div id="log" class="log"></div>
     <div class="composer">
-      <input id="input" type="text" placeholder="Nhắn cho Vy Vy..." onkeydown="if(event.key==='Enter') send()" />
-      <button class="send" onclick="send()">Gửi</button>
+      <input id="input" type="text" placeholder="Nhắn cho Vy Vy..." />
+      <button class="send" id="sendBtn">Gửi</button>
     </div>
   </div>
 
-  <div id="guideModal" class="modal-backdrop" onclick="if(event.target===this) closeGuides()">
+  <div id="guideModal" class="modal-backdrop">
     <div class="modal">
       <div class="modal-head">
         <h3>Thư mục hướng dẫn cho Vy Vy</h3>
-        <button class="btn" onclick="closeGuides()">Đóng</button>
+        <button class="btn" id="closeGuideBtn">Đóng</button>
       </div>
       <div class="guide-form">
-        <input id="guideInput" type="text" placeholder="VD: Em luôn nói ngắn gọn, hay gọi anh là Phong..." onkeydown="if(event.key==='Enter') addGuide()" />
-        <button class="send" style="padding:0 12px;font-size:12px;" onclick="addGuide()">Lưu</button>
+        <input id="guideInput" type="text" placeholder="VD: Em luôn nói ngắn gọn, hay gọi anh là Phong..." />
+        <button class="send" style="padding:0 12px;font-size:12px;" id="saveGuideBtn">Lưu</button>
       </div>
       <div id="guideList" class="guide-list"></div>
     </div>
@@ -188,13 +188,20 @@
     const SENSITIVE_COOLDOWN_MS = 1800;
 
     let ttsEnabled = true;
+    let greeted = false;
     let lastUserText = '';
     let lastSensitiveTouch = 0;
     let moodTimer = null;
     let zoneTimer = null;
-    let affinity = Number(localStorage.getItem('vyvy_affinity') ?? 10);
-    let history = JSON.parse(localStorage.getItem('vyvy_hist') || '[]');
-    let guides = JSON.parse(localStorage.getItem('vyvy_guides') || '[]');
+    let affinity = 10;
+    let history = [];
+    let guides = [];
+
+    try {
+      affinity = Number(localStorage.getItem('vyvy_affinity') ?? 10);
+      history = JSON.parse(localStorage.getItem('vyvy_hist') || '[]');
+      guides = JSON.parse(localStorage.getItem('vyvy_guides') || '[]');
+    } catch (e) {}
 
     const logEl = document.getElementById('log');
     const dotEl = document.getElementById('dot');
@@ -207,6 +214,7 @@
     const guideModalEl = document.getElementById('guideModal');
     const guideListEl = document.getElementById('guideList');
     const guideInputEl = document.getElementById('guideInput');
+    const inputEl = document.getElementById('input');
 
     function buildSystemPrompt() {
       const guideText = guides.length
@@ -215,14 +223,8 @@
       return `${BASE_SYSTEM_PROMPT}\nĐộ thân mật hiện tại: ${affinity}/100.${guideText}`;
     }
 
-    function openGuides() {
-      renderGuides();
-      guideModalEl.classList.add('open');
-    }
-
-    function closeGuides() {
-      guideModalEl.classList.remove('open');
-    }
+    function openGuides() { renderGuides(); guideModalEl.classList.add('open'); }
+    function closeGuides() { guideModalEl.classList.remove('open'); }
 
     function renderGuides() {
       guideListEl.innerHTML = '';
@@ -241,46 +243,46 @@
         const del = document.createElement('button');
         del.className = 'btn-del';
         del.textContent = 'Xóa';
-        del.onclick = () => removeGuide(idx);
+        del.onclick = () => { guides.splice(idx, 1); saveGuides(); renderGuides(); };
         row.appendChild(span);
         row.appendChild(del);
         guideListEl.appendChild(row);
       });
     }
 
+    function saveGuides() {
+      try { localStorage.setItem('vyvy_guides', JSON.stringify(guides)); } catch (e) {}
+    }
+
     function addGuide() {
       const val = guideInputEl.value.trim();
       if (!val) return;
       guides.push(val);
-      localStorage.setItem('vyvy_guides', JSON.stringify(guides));
+      saveGuides();
       guideInputEl.value = '';
-      renderGuides();
-    }
-
-    function removeGuide(idx) {
-      guides.splice(idx, 1);
-      localStorage.setItem('vyvy_guides', JSON.stringify(guides));
       renderGuides();
     }
 
     function setAffinity(delta) {
       affinity = Math.max(0, Math.min(100, affinity + delta));
-      localStorage.setItem('vyvy_affinity', String(affinity));
+      try { localStorage.setItem('vyvy_affinity', String(affinity)); } catch (e) {}
       bondEl.textContent = `Thân: ${affinity}`;
     }
 
     function buildImageCandidates(file) {
-      const clean = file.replace(/^\/+/, '');
-      const encoded = clean.split('/').map(encodeURIComponent).join('/');
+      const clean = String(file || '').replace(/^\/+/, '');
+      const encoded = encodeURIComponent(clean);
       const ascii = ASCII_ALIAS[clean] || clean;
       return [...new Set([
-        `vyvy/${clean}`,
-        `vyvy/${encoded}`,
-        `vyvy/${ascii}`,
         clean,
+        encoded,
         ascii,
+        `vyvy/${clean}`,
+        `vyvy/${ascii}`,
+        'avatar1.webp',
+        '1973.png',
         'vyvy/avatar1.webp',
-        'avatar1.webp'
+        'vyvy/1973.png'
       ])];
     }
 
@@ -295,6 +297,7 @@
           imgEl.src = candidates[idx];
         } else {
           imgEl.onerror = null;
+          statusEl.textContent = `Thiếu ảnh: ${item.file}`;
         }
       };
 
@@ -306,29 +309,65 @@
     }
 
     function resetToDefault() {
-      if (moodTimer) {
-        clearTimeout(moodTimer);
-        moodTimer = null;
-      }
+      if (moodTimer) { clearTimeout(moodTimer); moodTimer = null; }
       setImage(DEFAULT_MOOD);
     }
 
     function triggerMood(mood, durationMs = 2800) {
       const target = MOOD_ASSETS[mood] || DEFAULT_MOOD;
-      if (moodTimer) {
-        clearTimeout(moodTimer);
-        moodTimer = null;
-      }
+      if (moodTimer) { clearTimeout(moodTimer); moodTimer = null; }
       setImage(target);
       if (mood !== 'idle') {
-        moodTimer = setTimeout(() => {
-          setImage(DEFAULT_MOOD);
-          moodTimer = null;
-        }, durationMs);
+        moodTimer = setTimeout(() => { setImage(DEFAULT_MOOD); moodTimer = null; }, durationMs);
+      }
+    }
+
+    function speakAndReturn(text, fallbackMs = 3000) {
+      if (moodTimer) { clearTimeout(moodTimer); moodTimer = null; }
+      const plainText = String(text || '').trim();
+      if (!ttsEnabled || !plainText) {
+        moodTimer = setTimeout(resetToDefault, fallbackMs);
+        return;
+      }
+      const estimatedMs = Math.min(12000, Math.max(fallbackMs, plainText.length * 80));
+
+      if (window.LocalAI && typeof window.LocalAI.speak === 'function') {
+        try {
+          window.LocalAI.speak(plainText);
+          moodTimer = setTimeout(resetToDefault, estimatedMs);
+          return;
+        } catch (e) {}
+      }
+
+      if ('speechSynthesis' in window) {
+        try {
+          window.speechSynthesis.cancel();
+          const u = new SpeechSynthesisUtterance(plainText);
+          u.lang = 'vi-VN';
+          u.onend = () => resetToDefault();
+          u.onerror = () => { moodTimer = setTimeout(resetToDefault, fallbackMs); };
+          window.speechSynthesis.speak(u);
+          return;
+        } catch (e) {}
+      }
+      moodTimer = setTimeout(resetToDefault, fallbackMs);
+    }
+
+    function appendMsg(role, text, save = true) {
+      const d = document.createElement('div');
+      d.className = 'msg ' + role;
+      d.textContent = text;
+      logEl.appendChild(d);
+      logEl.scrollTop = logEl.scrollHeight;
+      if (save) {
+        history.push({ role, text });
+        try { localStorage.setItem('vyvy_hist', JSON.stringify(history.slice(-40))); } catch (e) {}
       }
     }
 
     function greetOnLaunch() {
+      if (greeted) return;
+      greeted = true;
       const h = new Date().getHours();
       let greet = 'Chào anh! Hôm nay anh thế nào rồi?';
       if (h >= 5 && h < 11) greet = 'Chào buổi sáng anh nha! Hôm nay mình làm gì cùng nhau nào?';
@@ -354,25 +393,117 @@
       const relY = (clientY - rect.top) / Math.max(1, rect.height);
 
       if (relY < 0.35) {
-        showZoneLabel('Đầu');
-        setAffinity(1);
-        triggerMood('smile', 2400);
-        appendMsg('ai', 'Anh xoa đầu em thích quá... mỉm cười nè.');
-        speakAndReturn('Anh xoa đầu em thích quá.', 2400);
-        return;
+        showZoneLabel('Đầu'); setAffinity(1); triggerMood('smile', 2400);
+        const msg = 'Anh xoa đầu em thích quá... mỉm cười nè.';
+        appendMsg('ai', msg); speakAndReturn(msg, 2400); return;
       }
-
       if (relY > 0.68) {
         showZoneLabel('Vùng nhạy cảm');
         const now = Date.now();
         const repeated = now - lastSensitiveTouch < SENSITIVE_COOLDOWN_MS;
         lastSensitiveTouch = now;
-
         if (affinity < 25) {
-          setAffinity(-5);
-          triggerMood('angry', 3200);
-          const msg = repeated
-            ? 'Hứ! Đã bảo đừng chạm bừa mà anh cứ lặp lại hoài!'
-            : 'Hứ, bọn mình chưa thân tới mức đó đâu nha, anh giận em rồi!';
-          appendMsg('ai', msg);
-          speak
+          setAffinity(-5); triggerMood('angry', 3200);
+          const msg = repeated ? 'Hứ! Đã bảo đừng chạm bừa mà anh cứ lặp lại hoài!' : 'Hứ, bọn mình chưa thân tới mức đó đâu nha, anh giận em rồi!';
+          appendMsg('ai', msg); speakAndReturn(msg, 3200);
+        } else {
+          setAffinity(1); triggerMood(repeated ? 'surprised' : 'shy', 2800);
+          const msg = repeated ? 'Á! Anh chạm liên tục làm em giật mình luôn á!' : 'Ưm... anh chạm chỗ đó làm em ngại muốn đỏ mặt luôn rồi.';
+          appendMsg('ai', msg); speakAndReturn(msg, 2800);
+        }
+        return;
+      }
+      showZoneLabel('Tay'); setAffinity(1); triggerMood('shy', 2500);
+      const msg = 'Anh nắm tay em hả... ngại ghê.';
+      appendMsg('ai', msg); speakAndReturn(msg, 2500);
+    }
+
+    function detectMoodFromText(raw, userText = '') {
+      if (/\[giận\]|\[giận_dỗi\]|\[dỗi\]/i.test(raw)) return 'angry';
+      if (/\[suy_nghĩ\]/i.test(raw)) return 'thinking';
+      if (/\[chán\]|\[buồn_ngủ\]|\[ngủ\]/i.test(raw)) return 'bored';
+      if (/\[tự_hào\]/i.test(raw)) return 'proud';
+      if (/\[lo_lắng\]/i.test(raw)) return 'worried';
+      if (/\[bất_ngờ\]|\[ngạc nhiên\]/i.test(raw)) return 'surprised';
+      if (/\[chạm_má\]|\[ngại\]/i.test(raw)) return 'shy';
+      if (/\[buồn\]/i.test(raw)) return 'sad';
+      if (/\[chào\]/i.test(raw)) return 'greeting';
+      if (/\[cười\]|\[vui\]/i.test(raw)) return 'smile';
+      const t = `${raw} ${userText}`.toLowerCase();
+      if (/hứ|dỗi|giận|ghét|trêu|chọc|không thèm/.test(t)) return 'angry';
+      if (/nghĩ|để em xem|tính|phân tích|cách nào/.test(t)) return 'thinking';
+      if (/chán|ngủ|khuya|buồn ngủ|ngáp|mệt quá/.test(t)) return 'bored';
+      if (/giỏi|tự hào|tuyệt vời|xong rồi|thành công/.test(t)) return 'proud';
+      if (/lo|đau|ốm|bệnh|sợ|nguy hiểm|sự cố/.test(t)) return 'worried';
+      if (/[?!]|ủa|sao|thật hả|wow|trời|bất ngờ/.test(t)) return 'surprised';
+      if (/ngại|xấu hổ|chạm|má|thương|đỏ mặt/.test(t)) return 'shy';
+      if (/buồn|xin lỗi|lỗi|chưa bật|suy luận/.test(t)) return 'sad';
+      if (/chào|hello|hi|helo/.test(t)) return 'greeting';
+      return 'smile';
+    }
+
+    function send() {
+      const text = inputEl.value.trim();
+      if (!text) return;
+      inputEl.value = '';
+      lastUserText = text;
+      appendMsg('user', text);
+      if (/cảm ơn|thương|yêu|giỏi|dễ thương|xin lỗi/.test(text.toLowerCase())) setAffinity(3);
+      if (window.LocalAI && typeof window.LocalAI.generateReply === 'function') {
+        window.LocalAI.generateReply(buildSystemPrompt(), text);
+      } else {
+        appendMsg('ai', '[buồn] Chưa kết nối được lõi suy luận trên máy.');
+      }
+    }
+
+    window.onModelReady = function(name, ok) {
+      dotEl.classList.toggle('ok', Boolean(ok));
+      statusEl.textContent = ok ? `Sẵn sàng: ${name}` : `Đã chép: ${name}`;
+    };
+
+    window.onAiReply = function(raw) {
+      const mood = detectMoodFromText(raw, lastUserText);
+      const clean = String(raw || '').replace(/\[(chào|chạm_má|cười|buồn|bất_ngờ|giận|giận_dỗi|dỗi|suy_nghĩ|chán|buồn_ngủ|ngủ|tự_hào|lo_lắng|vui|ngại|ngạc nhiên|ngoan|lắng nghe)\]/gi, '').trim();
+      const holdMs = Math.min(6000, Math.max(2200, clean.length * 65));
+      triggerMood(mood, holdMs);
+      appendMsg('ai', clean);
+      speakAndReturn(clean, holdMs);
+    };
+
+    document.getElementById('guideBtn').onclick = openGuides;
+    document.getElementById('closeGuideBtn').onclick = closeGuides;
+    document.getElementById('saveGuideBtn').onclick = addGuide;
+    guideModalEl.onclick = (e) => { if (e.target === guideModalEl) closeGuides(); };
+    guideInputEl.onkeydown = (e) => { if (e.key === 'Enter') addGuide(); };
+
+    document.getElementById('ttsBtn').onclick = () => {
+      ttsEnabled = !ttsEnabled;
+      document.getElementById('ttsBtn').textContent = 'Voice: ' + (ttsEnabled ? 'Bật' : 'Tắt');
+      if (!ttsEnabled && window.LocalAI && typeof window.LocalAI.stopSpeak === 'function') {
+        try { window.LocalAI.stopSpeak(); } catch (e) {}
+      }
+    };
+    document.getElementById('modelBtn').onclick = () => {
+      if (window.LocalAI && typeof window.LocalAI.pickModelFile === 'function') {
+        window.LocalAI.pickModelFile();
+      } else {
+        statusEl.textContent = 'Không mở được bộ chọn file';
+      }
+    };
+    document.getElementById('clearBtn').onclick = () => {
+      history = [];
+      try { localStorage.removeItem('vyvy_hist'); } catch (e) {}
+      logEl.innerHTML = '';
+      resetToDefault();
+    };
+    document.getElementById('sendBtn').onclick = send;
+    inputEl.onkeydown = (e) => { if (e.key === 'Enter') send(); };
+    cardEl.addEventListener('pointerdown', (e) => handleTouchAt(e.clientX, e.clientY));
+
+    bondEl.textContent = `Thân: ${affinity}`;
+    setImage(DEFAULT_MOOD);
+    history.slice(-16).forEach(m => appendMsg(m.role, m.text, false));
+    setTimeout(greetOnLaunch, 150);
+  </script>
+</body>
+</html>
