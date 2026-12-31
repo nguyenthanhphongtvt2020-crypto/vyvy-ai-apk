@@ -16,17 +16,22 @@
       overflow: hidden;
     }
     .topbar {
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      padding: 8px 12px; background: rgba(255,255,255,0.07); font-size: 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 8px 10px; background: rgba(255,255,255,0.07); font-size: 11.5px;
     }
-    .status-wrap { display: flex; align-items: center; min-width: 0; flex: 1; }
-    .dot { width: 8px; height: 8px; border-radius: 50%; background: #f87171; margin-right: 6px; flex-shrink: 0; }
+    .status-wrap { display: flex; align-items: center; min-width: 0; flex: 1; gap: 5px; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #f87171; flex-shrink: 0; }
     .dot.ok { background: #4ade80; }
     #status { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .top-actions { display: flex; gap: 6px; flex-shrink: 0; }
+    .bond-pill {
+      padding: 2px 6px; border-radius: 999px; font-size: 10px;
+      background: rgba(236,72,153,0.28); border: 1px solid rgba(244,114,182,0.45);
+      color: #fbcfe8; flex-shrink: 0;
+    }
+    .top-actions { display: flex; gap: 4px; flex-shrink: 0; }
     .btn {
       background: rgba(255,255,255,0.14); color: #fff; border: 1px solid rgba(255,255,255,0.18);
-      padding: 6px 9px; border-radius: 9px; font-size: 11px; white-space: nowrap; cursor: pointer;
+      padding: 5px 8px; border-radius: 8px; font-size: 10.5px; white-space: nowrap; cursor: pointer;
     }
     .stage {
       flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -36,13 +41,20 @@
       width: 220px; height: 270px; border-radius: 22px;
       background: rgba(255,255,255,0.05);
       border: 1px solid rgba(244,114,182,0.35);
-      position: relative; overflow: hidden; cursor: pointer;
+      position: relative; overflow: hidden; cursor: pointer; touch-action: manipulation;
     }
     .avatar-card img {
       width: 100%; height: 100%; object-fit: cover; display: block;
       transition: transform 0.22s ease;
     }
     .avatar-card.reacting img { transform: scale(1.03); }
+    .zone-hint {
+      position: absolute; left: 8px; top: 8px;
+      padding: 2px 7px; border-radius: 999px;
+      background: rgba(0,0,0,0.45); font-size: 10px; color: #f5d0fe; opacity: 0;
+      transition: opacity 0.2s ease; pointer-events: none;
+    }
+    .avatar-card.show-zone .zone-hint { opacity: 1; }
     .badge {
       position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
       padding: 3px 11px; border-radius: 999px;
@@ -62,21 +74,60 @@
       background: rgba(255,255,255,0.12); color: #fff; outline: none; font-size: 14px;
     }
     .send { background: #ec4899; color: #fff; border: none; border-radius: 12px; padding: 0 15px; font-weight: 600; }
+
+    /* Ngăn thư mục hướng dẫn / ghi nhớ */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.65);
+      display: none; align-items: center; justify-content: center; padding: 14px; z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 100%; max-width: 390px; max-height: 82vh;
+      background: #231033; border: 1px solid rgba(244,114,182,0.45);
+      border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .modal-head { display: flex; align-items: center; justify-content: space-between; }
+    .modal-head h3 { font-size: 15px; color: #fbcfe8; }
+    .guide-form { display: flex; gap: 6px; }
+    .guide-form input {
+      flex: 1; border: 1px solid rgba(255,255,255,0.2); border-radius: 10px;
+      padding: 8px 10px; background: rgba(255,255,255,0.1); color: #fff; font-size: 13px; outline: none;
+    }
+    .guide-list {
+      flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px;
+      min-height: 90px; max-height: 45vh;
+    }
+    .guide-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,0.08); font-size: 13px;
+    }
+    .guide-item span { flex: 1; line-height: 1.35; }
+    .guide-empty { font-size: 12.5px; color: rgba(255,255,255,0.55); text-align: center; padding: 18px 8px; }
+    .btn-del {
+      background: rgba(248,113,113,0.22); border: 1px solid rgba(248,113,113,0.45);
+      color: #fecaca; border-radius: 7px; padding: 3px 8px; font-size: 11px; cursor: pointer;
+    }
   </style>
 </head>
 <body>
   <div class="topbar">
-    <div class="status-wrap"><span id="dot" class="dot"></span><span id="status">Chưa nạp .gguf</span></div>
+    <div class="status-wrap">
+      <span id="dot" class="dot"></span>
+      <span id="status">Chưa nạp .gguf</span>
+      <span id="bondPill" class="bond-pill">Thân: 10</span>
+    </div>
     <div class="top-actions">
+      <button class="btn" onclick="openGuides()">Ghi nhớ</button>
       <button class="btn" id="ttsBtn" onclick="toggleTts()">Voice: Bật</button>
-      <button class="btn" onclick="pickModel()">Chọn .gguf</button>
-      <button class="btn" onclick="clearChat()">Xóa chat</button>
+      <button class="btn" onclick="pickModel()">.gguf</button>
+      <button class="btn" onclick="clearChat()">Xóa</button>
     </div>
   </div>
 
   <div class="stage">
-    <div id="avatarCard" class="avatar-card" onclick="tapAvatar()">
+    <div id="avatarCard" class="avatar-card">
       <img id="avatarImg" alt="Vy Vy" />
+      <div id="zoneHint" class="zone-hint">Đầu</div>
       <div id="moodBadge" class="badge">Mặc định</div>
     </div>
   </div>
@@ -89,8 +140,23 @@
     </div>
   </div>
 
+  <!-- Hộp thoại Thư mục hướng dẫn / ghi nhớ -->
+  <div id="guideModal" class="modal-backdrop" onclick="if(event.target===this) closeGuides()">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Thư mục hướng dẫn cho Vy Vy</h3>
+        <button class="btn" onclick="closeGuides()">Đóng</button>
+      </div>
+      <div class="guide-form">
+        <input id="guideInput" type="text" placeholder="VD: Em luôn nói ngắn gọn, hay gọi anh là Phong..." onkeydown="if(event.key==='Enter') addGuide()" />
+        <button class="send" style="padding:0 12px;font-size:12px;" onclick="addGuide()">Lưu</button>
+      </div>
+      <div id="guideList" class="guide-list"></div>
+    </div>
+  </div>
+
   <script>
-    const SYSTEM_PROMPT = 'Bạn là Vy Vy, AI cá nhân thân thiện, luôn xưng em và gọi anh. Đầu câu luôn gắn 1 thẻ [chào], [chạm_má], [cười], [buồn], [bất_ngờ], [giận], [suy_nghĩ], [chán], [tự_hào] hoặc [lo_lắng] phù hợp ngữ cảnh.';
+    const BASE_SYSTEM_PROMPT = 'Bạn là Vy Vy, AI cá nhân thân thiện, luôn xưng em và gọi anh. Đầu câu luôn gắn 1 thẻ [chào], [chạm_má], [cười], [buồn], [bất_ngờ], [giận], [suy_nghĩ], [chán], [tự_hào] hoặc [lo_lắng] phù hợp ngữ cảnh.';
     const DEFAULT_MOOD = { label: 'Mặc định', file: '1973.png' };
     const MOOD_ASSETS = {
       idle:      DEFAULT_MOOD,
@@ -105,18 +171,89 @@
       proud:     { label: 'Tự hào',     file: 'tự_hào.webp' },
       worried:   { label: 'Lo lắng',    file: 'lo_lắng.webp' }
     };
+    const SENSITIVE_COOLDOWN_MS = 1800;
 
     let ttsEnabled = true;
     let lastUserText = '';
+    let lastSensitiveTouch = 0;
     let moodTimer = null;
+    let zoneTimer = null;
+    let affinity = Number(localStorage.getItem('vyvy_affinity') ?? 10);
     let history = JSON.parse(localStorage.getItem('vyvy_hist') || '[]');
+    let guides = JSON.parse(localStorage.getItem('vyvy_guides') || '[]');
 
     const logEl = document.getElementById('log');
     const dotEl = document.getElementById('dot');
     const statusEl = document.getElementById('status');
+    const bondEl = document.getElementById('bondPill');
     const cardEl = document.getElementById('avatarCard');
     const imgEl = document.getElementById('avatarImg');
     const badgeEl = document.getElementById('moodBadge');
+    const zoneHintEl = document.getElementById('zoneHint');
+    const guideModalEl = document.getElementById('guideModal');
+    const guideListEl = document.getElementById('guideList');
+    const guideInputEl = document.getElementById('guideInput');
+
+    function buildSystemPrompt() {
+      const guideText = guides.length
+        ? '\nHướng dẫn & ghi nhớ từ anh:\n' + guides.map((g, i) => `${i + 1}. ${g}`).join('\n')
+        : '';
+      return `${BASE_SYSTEM_PROMPT}\nĐộ thân mật hiện tại: ${affinity}/100.${guideText}`;
+    }
+
+    function openGuides() {
+      renderGuides();
+      guideModalEl.classList.add('open');
+    }
+
+    function closeGuides() {
+      guideModalEl.classList.remove('open');
+    }
+
+    function renderGuides() {
+      guideListEl.innerHTML = '';
+      if (!guides.length) {
+        const empty = document.createElement('div');
+        empty.className = 'guide-empty';
+        empty.textContent = 'Chưa có hướng dẫn nào. Thêm quy tắc để Vy Vy luôn nhớ theo ý anh.';
+        guideListEl.appendChild(empty);
+        return;
+      }
+      guides.forEach((item, idx) => {
+        const row = document.createElement('div');
+        row.className = 'guide-item';
+        const span = document.createElement('span');
+        span.textContent = item;
+        const del = document.createElement('button');
+        del.className = 'btn-del';
+        del.textContent = 'Xóa';
+        del.onclick = () => removeGuide(idx);
+        row.appendChild(span);
+        row.appendChild(del);
+        guideListEl.appendChild(row);
+      });
+    }
+
+    function addGuide() {
+      const val = guideInputEl.value.trim();
+      if (!val) return;
+      guides.push(val);
+      localStorage.setItem('vyvy_guides', JSON.stringify(guides));
+      guideInputEl.value = '';
+      renderGuides();
+    }
+
+    function removeGuide(idx) {
+      guides.splice(idx, 1);
+      localStorage.setItem('vyvy_guides', JSON.stringify(guides));
+      renderGuides();
+    }
+
+    function setAffinity(delta) {
+      affinity = Math.max(0, Math.min(100, affinity + delta));
+      localStorage.setItem('vyvy_affinity', String(affinity));
+      bondEl.textContent = `Thân: ${affinity}`;
+    }
 
     function assetUrl(file) {
       return 'vyvy/' + file.split('/').map(encodeURIComponent).join('/');
@@ -157,6 +294,77 @@
         }, durationMs);
       }
     }
+
+    function greetOnLaunch() {
+      const h = new Date().getHours();
+      let greet = 'Chào anh! Hôm nay anh thế nào rồi?';
+      if (h >= 5 && h < 11) greet = 'Chào buổi sáng anh nha! Hôm nay mình làm gì cùng nhau nào?';
+      else if (h >= 11 && h < 14) greet = 'Chào buổi trưa anh! Nhớ ăn uống và nghỉ ngơi xíu nhé.';
+      else if (h >= 14 && h < 18) greet = 'Chào buổi chiều anh! Em luôn ở đây nè.';
+      else if (h >= 18 && h < 22) greet = 'Chào buổi tối anh! Hôm nay của anh ổn không?';
+      else greet = 'Khuya rồi đó anh, chào anh nha. Anh nhớ đừng thức khuya quá nhé.';
+
+      triggerMood('greeting', 3400);
+      appendMsg('ai', greet, false);
+      speakAndReturn(greet, 3400);
+    }
+
+    function showZoneLabel(label) {
+      zoneHintEl.textContent = label;
+      cardEl.classList.add('show-zone');
+      if (zoneTimer) clearTimeout(zoneTimer);
+      zoneTimer = setTimeout(() => cardEl.classList.remove('show-zone'), 1200);
+    }
+
+    function handleTouchAt(clientX, clientY) {
+      const rect = cardEl.getBoundingClientRect();
+      const relY = (clientY - rect.top) / Math.max(1, rect.height);
+
+      if (relY < 0.35) {
+        showZoneLabel('Đầu');
+        setAffinity(1);
+        triggerMood('smile', 2400);
+        appendMsg('ai', 'Anh xoa đầu em thích quá... mỉm cười nè.');
+        speakAndReturn('Anh xoa đầu em thích quá.', 2400);
+        return;
+      }
+
+      if (relY > 0.68) {
+        showZoneLabel('Vùng nhạy cảm');
+        const now = Date.now();
+        const repeated = now - lastSensitiveTouch < SENSITIVE_COOLDOWN_MS;
+        lastSensitiveTouch = now;
+
+        if (affinity < 25) {
+          setAffinity(-5);
+          triggerMood('angry', 3200);
+          const msg = repeated
+            ? 'Hứ! Đã bảo đừng chạm bừa mà anh cứ lặp lại hoài!'
+            : 'Hứ, bọn mình chưa thân tới mức đó đâu nha, anh giận em rồi!';
+          appendMsg('ai', msg);
+          speakAndReturn(msg, 3200);
+        } else {
+          setAffinity(1);
+          triggerMood(repeated ? 'surprised' : 'shy', 2800);
+          const msg = repeated
+            ? 'Á! Anh chạm liên tục làm em giật mình luôn á!'
+            : 'Ưm... anh chạm chỗ đó làm em ngại muốn đỏ mặt luôn rồi.';
+          appendMsg('ai', msg);
+          speakAndReturn(msg, 2800);
+        }
+        return;
+      }
+
+      showZoneLabel('Tay');
+      setAffinity(1);
+      triggerMood('shy', 2500);
+      appendMsg('ai', 'Anh nắm tay em hả... ngại ghê.');
+      speakAndReturn('Anh nắm tay em hả, ngại ghê.', 2500);
+    }
+
+    cardEl.addEventListener('pointerdown', (e) => {
+      handleTouchAt(e.clientX, e.clientY);
+    });
 
     function detectMoodFromText(raw, userText = '') {
       if (/\[giận\]|\[giận_dỗi\]|\[dỗi\]/i.test(raw)) return 'angry';
@@ -208,11 +416,6 @@
       window.speechSynthesis.speak(u);
     }
 
-    function tapAvatar() {
-      triggerMood('shy', 2200);
-      appendMsg('ai', 'Anh chạm vào em rồi kìa.');
-    }
-
     function toggleTts() {
       ttsEnabled = !ttsEnabled;
       document.getElementById('ttsBtn').textContent = 'Voice: ' + (ttsEnabled ? 'Bật' : 'Tắt');
@@ -236,8 +439,13 @@
       inp.value = '';
       lastUserText = text;
       appendMsg('user', text);
+
+      if (/cảm ơn|thương|yêu|giỏi|dễ thương|xin lỗi/.test(text.toLowerCase())) {
+        setAffinity(3);
+      }
+
       if (window.LocalAI && window.LocalAI.generateReply) {
-        window.LocalAI.generateReply(SYSTEM_PROMPT, text);
+        window.LocalAI.generateReply(buildSystemPrompt(), text);
       }
     }
 
@@ -255,8 +463,9 @@
       speakAndReturn(clean, holdMs);
     };
 
-    resetToDefault();
+    bondEl.textContent = `Thân: ${affinity}`;
     history.slice(-16).forEach(m => appendMsg(m.role, m.text, false));
+    greetOnLaunch();
   </script>
 </body>
 </html>
