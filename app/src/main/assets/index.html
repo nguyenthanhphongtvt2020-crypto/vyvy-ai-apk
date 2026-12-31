@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Vy Vy - AIRI Local Shell</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -11,13 +11,16 @@
       background: radial-gradient(circle at top, #3b1854, #140a20 72%);
       color: #fff;
       height: 100vh;
+      height: 100dvh;
       display: flex;
       flex-direction: column;
       overflow: hidden;
+      padding-bottom: env(safe-area-inset-bottom, 0px);
     }
     .topbar {
       display: flex; align-items: center; justify-content: space-between; gap: 6px;
-      padding: 8px 10px; background: rgba(255,255,255,0.07); font-size: 11.5px;
+      padding: calc(10px + env(safe-area-inset-top, 0px)) 10px 8px;
+      background: rgba(255,255,255,0.07); font-size: 11.5px;
     }
     .status-wrap { display: flex; align-items: center; min-width: 0; flex: 1; gap: 5px; }
     .dot { width: 8px; height: 8px; border-radius: 50%; background: #f87171; flex-shrink: 0; }
@@ -75,7 +78,6 @@
     }
     .send { background: #ec4899; color: #fff; border: none; border-radius: 12px; padding: 0 15px; font-weight: 600; }
 
-    /* Ngăn thư mục hướng dẫn / ghi nhớ */
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(0,0,0,0.65);
       display: none; align-items: center; justify-content: center; padding: 14px; z-index: 50;
@@ -140,7 +142,6 @@
     </div>
   </div>
 
-  <!-- Hộp thoại Thư mục hướng dẫn / ghi nhớ -->
   <div id="guideModal" class="modal-backdrop" onclick="if(event.target===this) closeGuides()">
     <div class="modal">
       <div class="modal-head">
@@ -170,6 +171,19 @@
       bored:     { label: 'Chán / Mệt', file: 'chán.webp' },
       proud:     { label: 'Tự hào',     file: 'tự_hào.webp' },
       worried:   { label: 'Lo lắng',    file: 'lo_lắng.webp' }
+    };
+    const ASCII_ALIAS = {
+      '1973.png': '1973.png',
+      'chào.webp': 'chao.webp',
+      'chạm_má.webp': 'cham_ma.webp',
+      'cười.webp': 'cuoi.webp',
+      'buồn.webp': 'buon.webp',
+      'bất_ngờ.webp': 'bat_ngo.webp',
+      'giận.webp': 'gian.webp',
+      'suy_nghĩ.webp': 'suy_nghi.webp',
+      'chán.webp': 'chan.webp',
+      'tự_hào.webp': 'tu_hao.webp',
+      'lo_lắng.webp': 'lo_lang.webp'
     };
     const SENSITIVE_COOLDOWN_MS = 1800;
 
@@ -255,17 +269,36 @@
       bondEl.textContent = `Thân: ${affinity}`;
     }
 
-    function assetUrl(file) {
-      return 'vyvy/' + file.split('/').map(encodeURIComponent).join('/');
+    function buildImageCandidates(file) {
+      const clean = file.replace(/^\/+/, '');
+      const encoded = clean.split('/').map(encodeURIComponent).join('/');
+      const ascii = ASCII_ALIAS[clean] || clean;
+      return [...new Set([
+        `vyvy/${clean}`,
+        `vyvy/${encoded}`,
+        `vyvy/${ascii}`,
+        clean,
+        ascii,
+        'vyvy/1973.png',
+        '1973.png'
+      ])];
     }
 
     function setImage(item) {
       badgeEl.textContent = item.label;
+      const candidates = buildImageCandidates(item.file);
+      let idx = 0;
+
       imgEl.onerror = () => {
-        imgEl.onerror = null;
-        imgEl.src = assetUrl(DEFAULT_MOOD.file);
+        idx += 1;
+        if (idx < candidates.length) {
+          imgEl.src = candidates[idx];
+        } else {
+          imgEl.onerror = null;
+        }
       };
-      imgEl.src = assetUrl(item.file);
+
+      imgEl.src = candidates[0];
       cardEl.classList.remove('reacting');
       void cardEl.offsetWidth;
       cardEl.classList.add('reacting');
@@ -404,12 +437,33 @@
     }
 
     function speakAndReturn(text, fallbackMs = 3000) {
-      if (!ttsEnabled || !('speechSynthesis' in window)) {
+      if (moodTimer) {
+        clearTimeout(moodTimer);
+        moodTimer = null;
+      }
+
+      const plainText = String(text || '').trim();
+      if (!ttsEnabled || !plainText) {
+        moodTimer = setTimeout(resetToDefault, fallbackMs);
+        return;
+      }
+
+      const estimatedMs = Math.min(12000, Math.max(fallbackMs, plainText.length * 80));
+
+      if (window.LocalAI && typeof window.LocalAI.speak === 'function') {
+        try {
+          window.LocalAI.speak(plainText);
+          moodTimer = setTimeout(resetToDefault, estimatedMs);
+          return;
+        } catch (e) {}
+      }
+
+      if (!('speechSynthesis' in window)) {
         moodTimer = setTimeout(resetToDefault, fallbackMs);
         return;
       }
       window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
+      const u = new SpeechSynthesisUtterance(plainText);
       u.lang = 'vi-VN';
       u.onend = () => resetToDefault();
       u.onerror = () => { moodTimer = setTimeout(resetToDefault, fallbackMs); };
@@ -419,6 +473,9 @@
     function toggleTts() {
       ttsEnabled = !ttsEnabled;
       document.getElementById('ttsBtn').textContent = 'Voice: ' + (ttsEnabled ? 'Bật' : 'Tắt');
+      if (!ttsEnabled && window.LocalAI && typeof window.LocalAI.stopSpeak === 'function') {
+        window.LocalAI.stopSpeak();
+      }
     }
 
     function clearChat() {
