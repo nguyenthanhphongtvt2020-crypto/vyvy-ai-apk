@@ -21,6 +21,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
@@ -34,6 +35,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var modelPath: String? = null
     private var modelName: String? = null
     private var isModelLoaded: Boolean = false
+    private var isBusy: Boolean = false
 
     private val prefs by lazy {
         getSharedPreferences("vyvy_prefs", Context.MODE_PRIVATE)
@@ -103,7 +105,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 super.onPageFinished(view, url)
                 val savedPath = modelPath
                 val savedName = modelName
-                if (!savedPath.isNullOrBlank() && File(savedPath).exists()) {
+                if (!savedPath.isNullOrBlank() && File(savedPath).exists() && !isModelLoaded) {
                     loadModelInBackground(savedPath, savedName ?: File(savedPath).name)
                 }
             }
@@ -126,6 +128,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun handlePickedModel(uri: Uri) {
+        if (isBusy) {
+            notifyModelReady("Đang bận xử lý model, thử lại sau...", false)
+            return
+        }
+        isBusy = true
         val displayName = queryFileName(uri) ?: "model.gguf"
         notifyModelReady("Đang chép $displayName...", false)
 
@@ -134,7 +141,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 val destFile = File(filesDir, displayName)
                 contentResolver.openInputStream(uri)?.use { input ->
                     FileOutputStream(destFile).use { output ->
-                        input.copyTo(output)
+                        val buf = ByteArray(1024 * 256)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n <= 0) break
+                            output.write(buf, 0, n)
+                        }
+                        output.flush()
                     }
                 } ?: throw IllegalStateException("Không mở được file đã chọn")
 
@@ -145,8 +158,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     .putString("model_name", modelName)
                     .apply()
 
-                loadModelInBackground(destFile.absolutePath, displayName)
+                runLoadModel(destFile.absolutePath, displayName)
             } catch (e: Throwable) {
+                isBusy = false
                 isModelLoaded = false
                 notifyModelReady("Lỗi chép file: ${e.message ?: "unknown"}", false)
             }
@@ -154,18 +168,27 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun loadModelInBackground(path: String, displayName: String) {
+        if (isBusy) return
+        isBusy = true
         notifyModelReady("Đang nạp $displayName...", false)
         Thread {
-            val ok = try {
-                LlamaBridge.nativeLoad(path)
-            } catch (e: Throwable) {
-                isModelLoaded = false
-                sendReplyToWeb("[buồn] Lỗi nạp lõi: ${e.message ?: e::class.java.simpleName}")
-                false
-            }
-            isModelLoaded = ok
-            notifyModelReady(displayName, ok)
+            runLoadModel(path, displayName)
         }.start()
+    }
+
+    private fun runLoadModel(path: String, displayName: String) {
+        val ok = try {
+            LlamaBridge.nativeLoad(path)
+        } catch (e: Throwable) {
+            isModelLoaded = false
+            isBusy = false
+            sendReplyToWeb("[buồn] Lỗi nạp lõi: ${e.message ?: e::class.java.simpleName}")
+            notifyModelReady("Lỗi nạp $displayName", false)
+            return
+        }
+        isModelLoaded = ok
+        isBusy = false
+        notifyModelReady(if (ok) displayName else "Nạp thất bại: $displayName", ok)
     }
 
     private fun queryFileName(uri: Uri): String? {
@@ -179,25 +202,17 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun notifyModelReady(name: String, ok: Boolean) {
-        val safeName = escapeJs(name)
+        val quoted = JSONObject.quote(name)
         runOnUiThread {
-            webView.evaluateJavascript("window.onModelReady('$safeName',$ok)", null)
+            webView.evaluateJavascript("window.onModelReady($quoted, $ok)", null)
         }
     }
 
     private fun sendReplyToWeb(reply: String) {
-        val safeReply = escapeJs(reply)
+        val quoted = JSONObject.quote(reply)
         runOnUiThread {
-            webView.evaluateJavascript("window.onAiReply('$safeReply')", null)
+            webView.evaluateJavascript("window.onAiReply($quoted)", null)
         }
-    }
-
-    private fun escapeJs(text: String): String {
-        return text
-            .replace("\\", "\\\\")
-            .replace("'", "\\'")
-            .replace("\r", "")
-            .replace("\n", "\\n")
     }
 
     inner class LocalAiBridge {
@@ -219,6 +234,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         @JavascriptInterface
         fun pickModelFile() {
+            if (isBusy) return
             runOnUiThread {
                 val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
@@ -230,31 +246,39 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         @JavascriptInterface
         fun generateReply(systemPrompt: String, userText: String) {
-            if (modelPath.isNullOrBlank() || !File(modelPath!!).exists()) {
+            val path = modelPath
+            if (path.isNullOrBlank() || !File(path).exists()) {
                 sendReplyToWeb("[buồn] Anh chọn file .gguf ở góc trên cho em trước nha.")
                 return
             }
 
             if (!isModelLoaded) {
-                sendReplyToWeb("[suy_nghĩ] Model đang được nạp vào RAM hoặc nạp chưa thành công, anh đợi xíu rồi thử lại nha.")
+                sendReplyToWeb("[suy_nghĩ] Model chưa nạp xong hoặc bị lỗi nạp, anh thử chọn lại .gguf nha.")
                 return
             }
 
-            Thread {
-                val prompt = buildString {
-                    append("<|im_start|>system\n")
-                    append(systemPrompt.trim())
-                    append("<|im_end|>\n")
-                    append("<|im_start|>user\n")
-                    append(userText.trim())
-                    append("<|im_end|>\n")
-                    append("<|im_start|>assistant\n")
-                }
+            if (isBusy) {
+                sendReplyToWeb("[suy_nghĩ] Em đang trả lời câu trước, anh đợi xíu nha.")
+                return
+            }
 
+            isBusy = true
+            Thread {
                 val rawReply = try {
-                    LlamaBridge.nativeGenerate(prompt, 160)
+                    val prompt = buildString {
+                        append("<|im_start|>system\n")
+                        append(systemPrompt.trim())
+                        append("<|im_end|>\n")
+                        append("<|im_start|>user\n")
+                        append(userText.trim())
+                        append("<|im_end|>\n")
+                        append("<|im_start|>assistant\n")
+                    }
+                    LlamaBridge.nativeGenerate(prompt, 64)
                 } catch (e: Throwable) {
                     "[buồn] Lỗi lõi suy luận: ${e.message ?: e::class.java.simpleName}"
+                } finally {
+                    isBusy = false
                 }
 
                 sendReplyToWeb(rawReply)
