@@ -119,11 +119,16 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         if (status == TextToSpeech.SUCCESS) {
             val resVi = tts?.setLanguage(Locale("vi", "VN"))
             if (resVi == TextToSpeech.LANG_MISSING_DATA || resVi == TextToSpeech.LANG_NOT_SUPPORTED) {
-                tts?.language = Locale.getDefault()
+                val resDef = tts?.setLanguage(Locale.getDefault())
+                if (resDef == TextToSpeech.LANG_MISSING_DATA || resDef == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    tts?.language = Locale.US
+                }
             }
             tts?.setPitch(1.12f)
             tts?.setSpeechRate(1.02f)
             ttsReady = true
+        } else {
+            Log.w("VyVyTts", "TTS init failed: $status")
         }
     }
 
@@ -215,13 +220,40 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun splitSpeechChunks(text: String, maxLen: Int): List<String> {
+        if (text.length <= maxLen) return listOf(text)
+        val result = mutableListOf<String>()
+        var start = 0
+        while (start < text.length) {
+            var end = (start + maxLen).coerceAtMost(text.length)
+            if (end < text.length) {
+                val cut = text.lastIndexOfAny(charArrayOf('.', '!', '?', ',', ';'), end)
+                if (cut > start + 40) end = cut + 1
+            }
+            val piece = text.substring(start, end).trim()
+            if (piece.isNotEmpty()) result.add(piece)
+            start = end
+        }
+        return result
+    }
+
     inner class LocalAiBridge {
 
         @JavascriptInterface
         fun speak(text: String) {
-            if (!ttsReady || text.isBlank()) return
+            val cleaned = text.replace("\r", " ").replace("\n", " ").trim()
+            if (cleaned.isBlank()) return
             runOnUiThread {
-                tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "vyvy_utt_${System.currentTimeMillis()}")
+                val engine = tts ?: return@runOnUiThread
+                val chunks = splitSpeechChunks(cleaned, 220)
+                chunks.forEachIndexed { index, part ->
+                    val mode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+                    val uttId = "vyvy_utt_${System.currentTimeMillis()}_$index"
+                    val r = engine.speak(part, mode, null, uttId)
+                    if (r == TextToSpeech.ERROR) {
+                        Log.w("VyVyTts", "TTS speak error (ready=$ttsReady) at chunk $index")
+                    }
+                }
             }
         }
 
