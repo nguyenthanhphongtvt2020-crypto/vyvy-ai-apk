@@ -148,7 +148,7 @@
         <button class="btn" id="closeGuideBtn">Đóng</button>
       </div>
       <div class="guide-form">
-        <input id="guideInput" type="text" placeholder="VD: Em luôn nói ngắn gọn, hay gọi anh là Phong..." />
+        <input id="guideInput" type="text" placeholder="VD: Luôn gọi anh là Phong, trả lời ngắn..." />
         <button class="send" style="padding:0 12px;font-size:12px;" id="saveGuideBtn">Lưu</button>
       </div>
       <div id="guideList" class="guide-list"></div>
@@ -187,6 +187,7 @@
     const SENSITIVE_COOLDOWN_MS = 1800;
 
     let ttsEnabled = true;
+    let modelLoaded = false;
     let greeted = false;
     let busy = false;
     let lastUserText = '';
@@ -231,7 +232,7 @@
       if (!guides.length) {
         const empty = document.createElement('div');
         empty.className = 'guide-empty';
-        empty.textContent = 'Chưa có hướng dẫn nào. Thêm quy tắc để Vy Vy luôn nhớ theo ý anh.';
+        empty.textContent = 'Chưa có hướng dẫn nào. Thêm quy tắc để huấn luyện Vy Vy và tăng độ thân mật.';
         guideListEl.appendChild(empty);
         return;
       }
@@ -259,6 +260,7 @@
       if (!val) return;
       guides.push(val);
       saveGuides();
+      setAffinity(4); // Tăng độ thân mật khi huấn luyện quy tắc mới
       guideInputEl.value = '';
       renderGuides();
     }
@@ -267,6 +269,10 @@
       affinity = Math.max(0, Math.min(100, affinity + delta));
       try { localStorage.setItem('vyvy_affinity', String(affinity)); } catch (e) {}
       bondEl.textContent = `Thân: ${affinity}`;
+    }
+
+    function isTrainingMessage(text) {
+      return /(huấn luyện|dạy em|nhớ rằng|từ nay|quy tắc|ghi nhớ|đừng bao giờ|luôn phải)/i.test(text);
     }
 
     function buildImageCandidates(file) {
@@ -387,33 +393,34 @@
     }
 
     function handleTouchAt(clientX, clientY) {
+      if (busy) return;
       const rect = cardEl.getBoundingClientRect();
       const relY = (clientY - rect.top) / Math.max(1, rect.height);
 
+      let zoneName = 'Tay';
+      let moodHint = 'shy';
       if (relY < 0.35) {
-        showZoneLabel('Đầu'); setAffinity(1); triggerMood('smile', 2400);
-        const msg = 'Anh xoa đầu em thích quá... mỉm cười nè.';
-        appendMsg('ai', msg); speakAndReturn(msg, 2400); return;
-      }
-      if (relY > 0.68) {
-        showZoneLabel('Vùng nhạy cảm');
+        zoneName = 'Đầu';
+        moodHint = 'smile';
+      } else if (relY > 0.68) {
+        zoneName = 'Vùng nhạy cảm';
         const now = Date.now();
         const repeated = now - lastSensitiveTouch < SENSITIVE_COOLDOWN_MS;
         lastSensitiveTouch = now;
-        if (affinity < 25) {
-          setAffinity(-5); triggerMood('angry', 3200);
-          const msg = repeated ? 'Hứ! Đã bảo đừng chạm bừa mà anh cứ lặp lại hoài!' : 'Hứ, bọn mình chưa thân tới mức đó đâu nha, anh giận em rồi!';
-          appendMsg('ai', msg); speakAndReturn(msg, 3200);
-        } else {
-          setAffinity(1); triggerMood(repeated ? 'surprised' : 'shy', 2800);
-          const msg = repeated ? 'Á! Anh chạm liên tục làm em giật mình luôn á!' : 'Ưm... anh chạm chỗ đó làm em ngại muốn đỏ mặt luôn rồi.';
-          appendMsg('ai', msg); speakAndReturn(msg, 2800);
-        }
-        return;
+        moodHint = affinity < 25 ? 'angry' : (repeated ? 'surprised' : 'shy');
       }
-      showZoneLabel('Tay'); setAffinity(1); triggerMood('shy', 2500);
-      const msg = 'Anh nắm tay em hả... ngại ghê.';
-      appendMsg('ai', msg); speakAndReturn(msg, 2500);
+
+      showZoneLabel(zoneName);
+      triggerMood(moodHint, 6000);
+
+      if (modelLoaded && window.LocalAI && typeof window.LocalAI.generateReply === 'function') {
+        busy = true;
+        const touchPrompt = `Anh vừa chạm vào ${zoneName} của em (thân mật ${affinity}/100). Hãy tự phản ứng ngắn gọn theo cách của em.`;
+        lastUserText = touchPrompt;
+        window.LocalAI.generateReply(buildSystemPrompt(), touchPrompt);
+      } else {
+        statusEl.textContent = 'Chưa nạp .gguf để AI tự phản hồi chạm';
+      }
     }
 
     function detectMoodFromText(raw, userText = '') {
@@ -447,7 +454,11 @@
       inputEl.value = '';
       lastUserText = text;
       appendMsg('user', text);
-      if (/cảm ơn|thương|yêu|giỏi|dễ thương|xin lỗi/.test(text.toLowerCase())) setAffinity(3);
+
+      if (isTrainingMessage(text)) {
+        setAffinity(3);
+      }
+
       if (window.LocalAI && typeof window.LocalAI.generateReply === 'function') {
         busy = true;
         triggerMood('thinking', 12000);
@@ -459,8 +470,9 @@
 
     window.onModelReady = function(name, ok) {
       busy = false;
-      dotEl.classList.toggle('ok', Boolean(ok));
-      statusEl.textContent = ok ? `Sẵn sàng: ${name}` : `Trạng thái: ${name}`;
+      modelLoaded = Boolean(ok);
+      dotEl.classList.toggle('ok', modelLoaded);
+      statusEl.textContent = modelLoaded ? `Sẵn sàng: ${name}` : `Trạng thái: ${name}`;
     };
 
     window.onAiReply = function(raw) {
