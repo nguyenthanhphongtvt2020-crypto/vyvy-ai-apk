@@ -90,7 +90,7 @@
   </div>
 
   <script>
-    const SYSTEM_PROMPT = 'Bạn là Vy Vy, AI cá nhân thân thiện, luôn xưng em và gọi anh. Đầu câu luôn gắn 1 thẻ [chào], [chạm_má], [cười], [buồn] hoặc [bất_ngờ] phù hợp ngữ cảnh.';
+    const SYSTEM_PROMPT = 'Bạn là Vy Vy, AI cá nhân thân thiện, luôn xưng em và gọi anh. Đầu câu luôn gắn 1 thẻ [chào], [chạm_má], [cười], [buồn], [bất_ngờ], [giận], [suy_nghĩ], [chán], [tự_hào] hoặc [lo_lắng] phù hợp ngữ cảnh.';
     const DEFAULT_MOOD = { label: 'Mặc định', file: '1973.png' };
     const MOOD_ASSETS = {
       idle:      DEFAULT_MOOD,
@@ -98,7 +98,12 @@
       shy:       { label: 'Ngại ngùng', file: 'chạm_má.webp' },
       smile:     { label: 'Mỉm cười',   file: 'cười.webp' },
       sad:       { label: 'Trầm xuống', file: 'buồn.webp' },
-      surprised: { label: 'Bất ngờ',    file: 'bất_ngờ.webp' }
+      surprised: { label: 'Bất ngờ',    file: 'bất_ngờ.webp' },
+      angry:     { label: 'Giận dỗi',   file: 'giận.webp' },
+      thinking:  { label: 'Suy nghĩ',   file: 'suy_nghĩ.webp' },
+      bored:     { label: 'Chán / Mệt', file: 'chán.webp' },
+      proud:     { label: 'Tự hào',     file: 'tự_hào.webp' },
+      worried:   { label: 'Lo lắng',    file: 'lo_lắng.webp' }
     };
 
     let ttsEnabled = true;
@@ -154,6 +159,11 @@
     }
 
     function detectMoodFromText(raw, userText = '') {
+      if (/\[giận\]|\[giận_dỗi\]|\[dỗi\]/i.test(raw)) return 'angry';
+      if (/\[suy_nghĩ\]/i.test(raw)) return 'thinking';
+      if (/\[chán\]|\[buồn_ngủ\]|\[ngủ\]/i.test(raw)) return 'bored';
+      if (/\[tự_hào\]/i.test(raw)) return 'proud';
+      if (/\[lo_lắng\]/i.test(raw)) return 'worried';
       if (/\[bất_ngờ\]|\[ngạc nhiên\]/i.test(raw)) return 'surprised';
       if (/\[chạm_má\]|\[ngại\]/i.test(raw)) return 'shy';
       if (/\[buồn\]/i.test(raw)) return 'sad';
@@ -161,9 +171,14 @@
       if (/\[cười\]|\[vui\]/i.test(raw)) return 'smile';
 
       const t = `${raw} ${userText}`.toLowerCase();
+      if (/hứ|dỗi|giận|ghét|trêu|chọc|không thèm/.test(t)) return 'angry';
+      if (/nghĩ|để em xem|tính|phân tích|cách nào/.test(t)) return 'thinking';
+      if (/chán|ngủ|khuya|buồn ngủ|ngáp|mệt quá/.test(t)) return 'bored';
+      if (/giỏi|tự hào|tuyệt vời|xong rồi|thành công/.test(t)) return 'proud';
+      if (/lo|đau|ốm|bệnh|sợ|nguy hiểm|sự cố/.test(t)) return 'worried';
       if (/[?!]|ủa|sao|thật hả|wow|trời|bất ngờ/.test(t)) return 'surprised';
       if (/ngại|xấu hổ|chạm|má|thương|đỏ mặt/.test(t)) return 'shy';
-      if (/buồn|mệt|xin lỗi|lỗi|chưa bật|suy luận/.test(t)) return 'sad';
+      if (/buồn|xin lỗi|lỗi|chưa bật|suy luận/.test(t)) return 'sad';
       if (/chào|hello|hi|helo/.test(t)) return 'greeting';
       return 'smile';
     }
@@ -233,7 +248,7 @@
 
     window.onAiReply = function(raw) {
       const mood = detectMoodFromText(raw, lastUserText);
-      const clean = raw.replace(/\[(chào|chạm_má|cười|buồn|bất_ngờ|vui|ngại|ngạc nhiên|ngoan|lắng nghe)\]/gi, '').trim();
+      const clean = raw.replace(/\[(chào|chạm_má|cười|buồn|bất_ngờ|giận|giận_dỗi|dỗi|suy_nghĩ|chán|buồn_ngủ|ngủ|tự_hào|lo_lắng|vui|ngại|ngạc nhiên|ngoan|lắng nghe)\]/gi, '').trim();
       const holdMs = Math.min(6000, Math.max(2200, clean.length * 65));
       triggerMood(mood, holdMs);
       appendMsg('ai', clean);
