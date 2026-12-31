@@ -8,7 +8,7 @@
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      background: radial-gradient(circle at top, #37194d, #160c22 70%);
+      background: radial-gradient(circle at top, #3b1854, #140a20 72%);
       color: #fff;
       height: 100vh;
       display: flex;
@@ -16,71 +16,68 @@
       overflow: hidden;
     }
     .topbar {
-      display: flex; justify-content: space-between; align-items: center; gap: 8px;
-      padding: 10px 14px; background: rgba(255,255,255,0.07); font-size: 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 12px; background: rgba(255,255,255,0.07); font-size: 12px;
     }
-    .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #f87171; margin-right: 6px; }
+    .status-wrap { display: flex; align-items: center; min-width: 0; flex: 1; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #f87171; margin-right: 6px; flex-shrink: 0; }
     .dot.ok { background: #4ade80; }
+    #status { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .top-actions { display: flex; gap: 6px; flex-shrink: 0; }
     .btn {
-      background: rgba(255,255,255,0.14); color: #fff; border: 1px solid rgba(255,255,255,0.16);
-      padding: 6px 10px; border-radius: 9px; font-size: 12px; cursor: pointer;
+      background: rgba(255,255,255,0.14); color: #fff; border: 1px solid rgba(255,255,255,0.18);
+      padding: 6px 9px; border-radius: 9px; font-size: 11px; white-space: nowrap; cursor: pointer;
     }
     .stage {
       flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
-      padding: 10px; gap: 10px;
+      padding: 10px; min-height: 0;
     }
     .avatar-card {
-      width: 210px; height: 245px; border-radius: 22px;
-      background: rgba(255,255,255,0.06); border: 1px solid rgba(255,182,222,0.3);
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
-      overflow: hidden; position: relative; cursor: pointer;
+      width: 220px; height: 270px; border-radius: 22px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(244,114,182,0.35);
+      position: relative; overflow: hidden; cursor: pointer;
     }
-    .avatar-card img { width: 100%; height: 100%; object-fit: cover; display: none; }
-    .avatar-card.has-img img { display: block; }
-    .avatar-card.has-img .emoji-fallback { display: none; }
-    .emoji-fallback { font-size: 68px; }
+    .avatar-card img {
+      width: 100%; height: 100%; object-fit: cover; display: block;
+      transition: transform 0.22s ease;
+    }
+    .avatar-card.reacting img { transform: scale(1.03); }
     .badge {
-      position: absolute; bottom: 8px; padding: 3px 10px; border-radius: 999px;
-      background: rgba(0,0,0,0.55); font-size: 11px; color: #fbcfe8;
+      position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%);
+      padding: 3px 11px; border-radius: 999px;
+      background: rgba(0,0,0,0.65); font-size: 11px; color: #fbcfe8; white-space: nowrap;
     }
-    .row { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
     .chat {
-      height: 38vh; display: flex; flex-direction: column;
-      background: rgba(0,0,0,0.35); border-top: 1px solid rgba(255,255,255,0.1);
+      height: 42vh; display: flex; flex-direction: column;
+      background: rgba(0,0,0,0.38); border-top: 1px solid rgba(255,255,255,0.1);
     }
-    .log { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
-    .msg { max-width: 84%; padding: 8px 12px; border-radius: 14px; font-size: 14px; line-height: 1.4; }
+    .log { flex: 1; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 7px; }
+    .msg { max-width: 85%; padding: 8px 12px; border-radius: 14px; font-size: 13.5px; line-height: 1.38; }
     .user { align-self: flex-end; background: #db2777; }
-    .ai { align-self: flex-start; background: rgba(255,255,255,0.12); }
-    .composer { display: flex; gap: 8px; padding: 10px; background: rgba(0,0,0,0.45); }
+    .ai { align-self: flex-start; background: rgba(255,255,255,0.13); }
+    .composer { display: flex; gap: 8px; padding: 9px 10px; background: rgba(0,0,0,0.5); }
     .composer input {
       flex: 1; border: none; border-radius: 12px; padding: 10px 12px;
-      background: rgba(255,255,255,0.12); color: #fff; outline: none;
+      background: rgba(255,255,255,0.12); color: #fff; outline: none; font-size: 14px;
     }
-    .send { background: #ec4899; color: #fff; border: none; border-radius: 12px; padding: 0 16px; font-weight: 600; }
+    .send { background: #ec4899; color: #fff; border: none; border-radius: 12px; padding: 0 15px; font-weight: 600; }
   </style>
 </head>
 <body>
   <div class="topbar">
-    <div><span id="dot" class="dot"></span><span id="status">Chưa nạp .gguf</span></div>
-    <div class="row">
-      <button class="btn" onclick="pickImg()">Ảnh Vy Vy</button>
+    <div class="status-wrap"><span id="dot" class="dot"></span><span id="status">Chưa nạp .gguf</span></div>
+    <div class="top-actions">
+      <button class="btn" id="ttsBtn" onclick="toggleTts()">Voice: Bật</button>
       <button class="btn" onclick="pickModel()">Chọn .gguf</button>
+      <button class="btn" onclick="clearChat()">Xóa chat</button>
     </div>
   </div>
 
   <div class="stage">
     <div id="avatarCard" class="avatar-card" onclick="tapAvatar()">
       <img id="avatarImg" alt="Vy Vy" />
-      <div id="emojiFace" class="emoji-fallback">🥰</div>
-      <div id="outfitBadge" class="badge">Hiện đại</div>
-    </div>
-    <div class="row">
-      <button class="btn" onclick="setOutfit('Hiện đại', '🥰')">Hiện đại</button>
-      <button class="btn" onclick="setOutfit('Áo dài', '😊')">Áo dài</button>
-      <button class="btn" onclick="setOutfit('Học sinh', '🤗')">Học sinh</button>
-      <button class="btn" onclick="setOutfit('Đồ ngủ', '😴')">Đồ ngủ</button>
-      <button class="btn" id="ttsBtn" onclick="toggleTts()">Voice: Bật</button>
+      <div id="moodBadge" class="badge">Mặc định</div>
     </div>
   </div>
 
@@ -92,61 +89,113 @@
     </div>
   </div>
 
-  <input id="imgPicker" type="file" accept="image/*" style="display:none" />
-
   <script>
-    const SYSTEM_PROMPT = 'Bạn là Vy Vy, AI cá nhân thân thiện, luôn xưng em và gọi anh. Trả lời ngắn gọn 1-3 câu tiếng Việt, đầu câu gắn [vui], [ngoan], [ngạc nhiên] hoặc [buồn].';
+    const SYSTEM_PROMPT = 'Bạn là Vy Vy, AI cá nhân thân thiện, luôn xưng em và gọi anh. Đầu câu luôn gắn 1 thẻ [chào], [chạm_má], [cười], [buồn] hoặc [bất_ngờ] phù hợp ngữ cảnh.';
+    const DEFAULT_MOOD = { label: 'Mặc định', file: '1973.png' };
+    const MOOD_ASSETS = {
+      idle:      DEFAULT_MOOD,
+      greeting:  { label: 'Chào anh',   file: 'chào.webp' },
+      shy:       { label: 'Ngại ngùng', file: 'chạm_má.webp' },
+      smile:     { label: 'Mỉm cười',   file: 'cười.webp' },
+      sad:       { label: 'Trầm xuống', file: 'buồn.webp' },
+      surprised: { label: 'Bất ngờ',    file: 'bất_ngờ.webp' }
+    };
+
     let ttsEnabled = true;
+    let lastUserText = '';
+    let moodTimer = null;
     let history = JSON.parse(localStorage.getItem('vyvy_hist') || '[]');
-    let outfits = JSON.parse(localStorage.getItem('vyvy_outfits') || '{}');
-    let currentOutfit = localStorage.getItem('vyvy_cur_outfit') || 'Hiện đại';
 
     const logEl = document.getElementById('log');
     const dotEl = document.getElementById('dot');
     const statusEl = document.getElementById('status');
     const cardEl = document.getElementById('avatarCard');
     const imgEl = document.getElementById('avatarImg');
-    const emojiEl = document.getElementById('emojiFace');
-    const badgeEl = document.getElementById('outfitBadge');
+    const badgeEl = document.getElementById('moodBadge');
 
-    function renderOutfit() {
-      badgeEl.textContent = currentOutfit;
-      const savedImg = outfits[currentOutfit];
-      if (savedImg) {
-        imgEl.src = savedImg;
-        cardEl.classList.add('has-img');
-      } else {
-        cardEl.classList.remove('has-img');
+    function assetUrl(file) {
+      return 'vyvy/' + file.split('/').map(encodeURIComponent).join('/');
+    }
+
+    function setImage(item) {
+      badgeEl.textContent = item.label;
+      imgEl.onerror = () => {
+        imgEl.onerror = null;
+        imgEl.src = assetUrl(DEFAULT_MOOD.file);
+      };
+      imgEl.src = assetUrl(item.file);
+      cardEl.classList.remove('reacting');
+      void cardEl.offsetWidth;
+      cardEl.classList.add('reacting');
+      setTimeout(() => cardEl.classList.remove('reacting'), 260);
+    }
+
+    function resetToDefault() {
+      if (moodTimer) {
+        clearTimeout(moodTimer);
+        moodTimer = null;
+      }
+      setImage(DEFAULT_MOOD);
+    }
+
+    function triggerMood(mood, durationMs = 2800) {
+      const target = MOOD_ASSETS[mood] || DEFAULT_MOOD;
+      if (moodTimer) {
+        clearTimeout(moodTimer);
+        moodTimer = null;
+      }
+      setImage(target);
+      if (mood !== 'idle') {
+        moodTimer = setTimeout(() => {
+          setImage(DEFAULT_MOOD);
+          moodTimer = null;
+        }, durationMs);
       }
     }
 
-    function appendMsg(role, text) {
+    function detectMoodFromText(raw, userText = '') {
+      if (/\[bất_ngờ\]|\[ngạc nhiên\]/i.test(raw)) return 'surprised';
+      if (/\[chạm_má\]|\[ngại\]/i.test(raw)) return 'shy';
+      if (/\[buồn\]/i.test(raw)) return 'sad';
+      if (/\[chào\]/i.test(raw)) return 'greeting';
+      if (/\[cười\]|\[vui\]/i.test(raw)) return 'smile';
+
+      const t = `${raw} ${userText}`.toLowerCase();
+      if (/[?!]|ủa|sao|thật hả|wow|trời|bất ngờ/.test(t)) return 'surprised';
+      if (/ngại|xấu hổ|chạm|má|thương|đỏ mặt/.test(t)) return 'shy';
+      if (/buồn|mệt|xin lỗi|lỗi|chưa bật|suy luận/.test(t)) return 'sad';
+      if (/chào|hello|hi|helo/.test(t)) return 'greeting';
+      return 'smile';
+    }
+
+    function appendMsg(role, text, save = true) {
       const d = document.createElement('div');
       d.className = 'msg ' + role;
       d.textContent = text;
       logEl.appendChild(d);
       logEl.scrollTop = logEl.scrollHeight;
+      if (save) {
+        history.push({ role, text });
+        localStorage.setItem('vyvy_hist', JSON.stringify(history.slice(-40)));
+      }
     }
 
-    function speak(text) {
-      if (!ttsEnabled || !('speechSynthesis' in window)) return;
+    function speakAndReturn(text, fallbackMs = 3000) {
+      if (!ttsEnabled || !('speechSynthesis' in window)) {
+        moodTimer = setTimeout(resetToDefault, fallbackMs);
+        return;
+      }
       window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
       u.lang = 'vi-VN';
+      u.onend = () => resetToDefault();
+      u.onerror = () => { moodTimer = setTimeout(resetToDefault, fallbackMs); };
       window.speechSynthesis.speak(u);
     }
 
-    function setOutfit(name, emoji) {
-      currentOutfit = name;
-      emojiEl.textContent = emoji;
-      localStorage.setItem('vyvy_cur_outfit', name);
-      renderOutfit();
-      appendMsg('ai', `Em đổi sang ${name} rồi nè anh.`);
-    }
-
     function tapAvatar() {
-      emojiEl.textContent = '🤭';
-      appendMsg('ai', 'Anh chạm vào em rồi kìa~');
+      triggerMood('shy', 2200);
+      appendMsg('ai', 'Anh chạm vào em rồi kìa.');
     }
 
     function toggleTts() {
@@ -154,28 +203,15 @@
       document.getElementById('ttsBtn').textContent = 'Voice: ' + (ttsEnabled ? 'Bật' : 'Tắt');
     }
 
-    function pickImg() {
-      document.getElementById('imgPicker').click();
+    function clearChat() {
+      history = [];
+      localStorage.removeItem('vyvy_hist');
+      logEl.innerHTML = '';
+      resetToDefault();
     }
 
-    document.getElementById('imgPicker').addEventListener('change', (e) => {
-      const f = e.target.files && e.target.files[0];
-      if (!f) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        outfits[currentOutfit] = reader.result;
-        localStorage.setItem('vyvy_outfits', JSON.stringify(outfits));
-        renderOutfit();
-      };
-      reader.readAsDataURL(f);
-    });
-
     function pickModel() {
-      if (window.LocalAI && window.LocalAI.pickModelFile) {
-        window.LocalAI.pickModelFile();
-      } else {
-        alert('Chạy trên trình duyệt: khi cài APK sẽ mở chọn file Qwen2.5-1.5B-Instruct-Q4_K_M.gguf.');
-      }
+      if (window.LocalAI && window.LocalAI.pickModelFile) window.LocalAI.pickModelFile();
     }
 
     function send() {
@@ -183,35 +219,29 @@
       const text = inp.value.trim();
       if (!text) return;
       inp.value = '';
+      lastUserText = text;
       appendMsg('user', text);
-      history.push({ role: 'user', text });
-      localStorage.setItem('vyvy_hist', JSON.stringify(history.slice(-40)));
-
       if (window.LocalAI && window.LocalAI.generateReply) {
         window.LocalAI.generateReply(SYSTEM_PROMPT, text);
-      } else {
-        setTimeout(() => window.onAiReply('[vui] Dạ em đây, bản xem trước trên trình duyệt nha anh.'), 250);
       }
     }
 
     window.onModelReady = function(name, ok) {
       dotEl.classList.toggle('ok', Boolean(ok));
-      statusEl.textContent = ok ? `Sẵn sàng: ${name}` : `Đã chép: ${name} (chờ JNI)`;
+      statusEl.textContent = ok ? `Sẵn sàng: ${name}` : `Đã chép: ${name}`;
     };
 
     window.onAiReply = function(raw) {
-      if (raw.includes('[vui]')) emojiEl.textContent = '😊';
-      else if (raw.includes('[ngạc nhiên]')) emojiEl.textContent = '😮';
-      else if (raw.includes('[buồn]')) emojiEl.textContent = '🥺';
-      const clean = raw.replace(/\[(vui|ngoan|ngạc nhiên|buồn)\]/g, '').trim();
+      const mood = detectMoodFromText(raw, lastUserText);
+      const clean = raw.replace(/\[(chào|chạm_má|cười|buồn|bất_ngờ|vui|ngại|ngạc nhiên|ngoan|lắng nghe)\]/gi, '').trim();
+      const holdMs = Math.min(6000, Math.max(2200, clean.length * 65));
+      triggerMood(mood, holdMs);
       appendMsg('ai', clean);
-      history.push({ role: 'ai', text: clean });
-      localStorage.setItem('vyvy_hist', JSON.stringify(history.slice(-40)));
-      speak(clean);
+      speakAndReturn(clean, holdMs);
     };
 
-    renderOutfit();
-    history.slice(-16).forEach(m => appendMsg(m.role, m.text));
+    resetToDefault();
+    history.slice(-16).forEach(m => appendMsg(m.role, m.text, false));
   </script>
 </body>
 </html>
