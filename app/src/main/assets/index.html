@@ -15,11 +15,10 @@
       display: flex;
       flex-direction: column;
       overflow: hidden;
-      padding-bottom: env(safe-area-inset-bottom, 0px);
     }
     .topbar {
       display: flex; align-items: center; justify-content: space-between; gap: 6px;
-      padding: calc(10px + env(safe-area-inset-top, 0px)) 10px 8px;
+      padding: 8px 10px;
       background: rgba(255,255,255,0.07); font-size: 11.5px;
     }
     .status-wrap { display: flex; align-items: center; min-width: 0; flex: 1; gap: 5px; }
@@ -158,7 +157,7 @@
 
   <script>
     const BASE_SYSTEM_PROMPT = 'Bạn là Vy Vy, AI cá nhân thân thiện, luôn xưng em và gọi anh. Đầu câu luôn gắn 1 thẻ [chào], [chạm_má], [cười], [buồn], [bất_ngờ], [giận], [suy_nghĩ], [chán], [tự_hào] hoặc [lo_lắng] phù hợp ngữ cảnh.';
-    const DEFAULT_MOOD = { label: 'Mặc định', file: '1973.png' };
+    const DEFAULT_MOOD = { label: 'Mặc định', file: 'avatar1.webp' };
     const MOOD_ASSETS = {
       idle:      DEFAULT_MOOD,
       greeting:  { label: 'Chào anh',   file: 'chào.webp' },
@@ -173,6 +172,7 @@
       worried:   { label: 'Lo lắng',    file: 'lo_lắng.webp' }
     };
     const ASCII_ALIAS = {
+      'avatar1.webp': 'avatar1.webp',
       '1973.png': '1973.png',
       'chào.webp': 'chao.webp',
       'chạm_má.webp': 'cham_ma.webp',
@@ -279,8 +279,8 @@
         `vyvy/${ascii}`,
         clean,
         ascii,
-        'vyvy/1973.png',
-        '1973.png'
+        'vyvy/avatar1.webp',
+        'avatar1.webp'
       ])];
     }
 
@@ -375,154 +375,4 @@
             ? 'Hứ! Đã bảo đừng chạm bừa mà anh cứ lặp lại hoài!'
             : 'Hứ, bọn mình chưa thân tới mức đó đâu nha, anh giận em rồi!';
           appendMsg('ai', msg);
-          speakAndReturn(msg, 3200);
-        } else {
-          setAffinity(1);
-          triggerMood(repeated ? 'surprised' : 'shy', 2800);
-          const msg = repeated
-            ? 'Á! Anh chạm liên tục làm em giật mình luôn á!'
-            : 'Ưm... anh chạm chỗ đó làm em ngại muốn đỏ mặt luôn rồi.';
-          appendMsg('ai', msg);
-          speakAndReturn(msg, 2800);
-        }
-        return;
-      }
-
-      showZoneLabel('Tay');
-      setAffinity(1);
-      triggerMood('shy', 2500);
-      appendMsg('ai', 'Anh nắm tay em hả... ngại ghê.');
-      speakAndReturn('Anh nắm tay em hả, ngại ghê.', 2500);
-    }
-
-    cardEl.addEventListener('pointerdown', (e) => {
-      handleTouchAt(e.clientX, e.clientY);
-    });
-
-    function detectMoodFromText(raw, userText = '') {
-      if (/\[giận\]|\[giận_dỗi\]|\[dỗi\]/i.test(raw)) return 'angry';
-      if (/\[suy_nghĩ\]/i.test(raw)) return 'thinking';
-      if (/\[chán\]|\[buồn_ngủ\]|\[ngủ\]/i.test(raw)) return 'bored';
-      if (/\[tự_hào\]/i.test(raw)) return 'proud';
-      if (/\[lo_lắng\]/i.test(raw)) return 'worried';
-      if (/\[bất_ngờ\]|\[ngạc nhiên\]/i.test(raw)) return 'surprised';
-      if (/\[chạm_má\]|\[ngại\]/i.test(raw)) return 'shy';
-      if (/\[buồn\]/i.test(raw)) return 'sad';
-      if (/\[chào\]/i.test(raw)) return 'greeting';
-      if (/\[cười\]|\[vui\]/i.test(raw)) return 'smile';
-
-      const t = `${raw} ${userText}`.toLowerCase();
-      if (/hứ|dỗi|giận|ghét|trêu|chọc|không thèm/.test(t)) return 'angry';
-      if (/nghĩ|để em xem|tính|phân tích|cách nào/.test(t)) return 'thinking';
-      if (/chán|ngủ|khuya|buồn ngủ|ngáp|mệt quá/.test(t)) return 'bored';
-      if (/giỏi|tự hào|tuyệt vời|xong rồi|thành công/.test(t)) return 'proud';
-      if (/lo|đau|ốm|bệnh|sợ|nguy hiểm|sự cố/.test(t)) return 'worried';
-      if (/[?!]|ủa|sao|thật hả|wow|trời|bất ngờ/.test(t)) return 'surprised';
-      if (/ngại|xấu hổ|chạm|má|thương|đỏ mặt/.test(t)) return 'shy';
-      if (/buồn|xin lỗi|lỗi|chưa bật|suy luận/.test(t)) return 'sad';
-      if (/chào|hello|hi|helo/.test(t)) return 'greeting';
-      return 'smile';
-    }
-
-    function appendMsg(role, text, save = true) {
-      const d = document.createElement('div');
-      d.className = 'msg ' + role;
-      d.textContent = text;
-      logEl.appendChild(d);
-      logEl.scrollTop = logEl.scrollHeight;
-      if (save) {
-        history.push({ role, text });
-        localStorage.setItem('vyvy_hist', JSON.stringify(history.slice(-40)));
-      }
-    }
-
-    function speakAndReturn(text, fallbackMs = 3000) {
-      if (moodTimer) {
-        clearTimeout(moodTimer);
-        moodTimer = null;
-      }
-
-      const plainText = String(text || '').trim();
-      if (!ttsEnabled || !plainText) {
-        moodTimer = setTimeout(resetToDefault, fallbackMs);
-        return;
-      }
-
-      const estimatedMs = Math.min(12000, Math.max(fallbackMs, plainText.length * 80));
-
-      if (window.LocalAI && typeof window.LocalAI.speak === 'function') {
-        try {
-          window.LocalAI.speak(plainText);
-          moodTimer = setTimeout(resetToDefault, estimatedMs);
-          return;
-        } catch (e) {}
-      }
-
-      if (!('speechSynthesis' in window)) {
-        moodTimer = setTimeout(resetToDefault, fallbackMs);
-        return;
-      }
-      window.speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(plainText);
-      u.lang = 'vi-VN';
-      u.onend = () => resetToDefault();
-      u.onerror = () => { moodTimer = setTimeout(resetToDefault, fallbackMs); };
-      window.speechSynthesis.speak(u);
-    }
-
-    function toggleTts() {
-      ttsEnabled = !ttsEnabled;
-      document.getElementById('ttsBtn').textContent = 'Voice: ' + (ttsEnabled ? 'Bật' : 'Tắt');
-      if (!ttsEnabled && window.LocalAI && typeof window.LocalAI.stopSpeak === 'function') {
-        window.LocalAI.stopSpeak();
-      }
-    }
-
-    function clearChat() {
-      history = [];
-      localStorage.removeItem('vyvy_hist');
-      logEl.innerHTML = '';
-      resetToDefault();
-    }
-
-    function pickModel() {
-      if (window.LocalAI && window.LocalAI.pickModelFile) window.LocalAI.pickModelFile();
-    }
-
-    function send() {
-      const inp = document.getElementById('input');
-      const text = inp.value.trim();
-      if (!text) return;
-      inp.value = '';
-      lastUserText = text;
-      appendMsg('user', text);
-
-      if (/cảm ơn|thương|yêu|giỏi|dễ thương|xin lỗi/.test(text.toLowerCase())) {
-        setAffinity(3);
-      }
-
-      if (window.LocalAI && window.LocalAI.generateReply) {
-        window.LocalAI.generateReply(buildSystemPrompt(), text);
-      }
-    }
-
-    window.onModelReady = function(name, ok) {
-      dotEl.classList.toggle('ok', Boolean(ok));
-      statusEl.textContent = ok ? `Sẵn sàng: ${name}` : `Đã chép: ${name}`;
-    };
-
-    window.onAiReply = function(raw) {
-      const mood = detectMoodFromText(raw, lastUserText);
-      const clean = raw.replace(/\[(chào|chạm_má|cười|buồn|bất_ngờ|giận|giận_dỗi|dỗi|suy_nghĩ|chán|buồn_ngủ|ngủ|tự_hào|lo_lắng|vui|ngại|ngạc nhiên|ngoan|lắng nghe)\]/gi, '').trim();
-      const holdMs = Math.min(6000, Math.max(2200, clean.length * 65));
-      triggerMood(mood, holdMs);
-      appendMsg('ai', clean);
-      speakAndReturn(clean, holdMs);
-    };
-
-    bondEl.textContent = `Thân: ${affinity}`;
-    history.slice(-16).forEach(m => appendMsg(m.role, m.text, false));
-    greetOnLaunch();
-  </script>
-</body>
-</html>
+          speak
