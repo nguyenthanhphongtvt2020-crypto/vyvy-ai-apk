@@ -6,6 +6,9 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.speech.tts.TextToSpeech
+import android.util.Log
+import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
@@ -13,12 +16,19 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Locale
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private lateinit var webView: WebView
+    private var tts: TextToSpeech? = null
+    private var ttsReady: Boolean = false
+
     private var modelPath: String? = null
     private var modelName: String? = null
     private var isModelLoaded: Boolean = false
@@ -38,11 +48,21 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        WindowCompat.setDecorFitsSystemWindows(window, true)
+
         modelPath = prefs.getString("model_path", null)
         modelName = prefs.getString("model_name", null)
 
+        tts = TextToSpeech(this, this)
+
         webView = WebView(this)
         setContentView(webView)
+
+        ViewCompat.setOnApplyWindowInsetsListener(webView) { v, insets ->
+            val sysBars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(sysBars.left, sysBars.top, sysBars.right, sysBars.bottom)
+            insets
+        }
 
         webView.settings.apply {
             javaScriptEnabled = true
@@ -53,7 +73,15 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
         }
 
-        webView.webChromeClient = WebChromeClient()
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+                consoleMessage?.let {
+                    Log.d("VyVyWeb", "${it.message()} (${it.sourceId()}:${it.lineNumber()})")
+                }
+                return true
+            }
+        }
+
         webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
@@ -67,6 +95,18 @@ class MainActivity : AppCompatActivity() {
 
         webView.addJavascriptInterface(LocalAiBridge(), "LocalAI")
         webView.loadUrl("file:///android_asset/index.html")
+    }
+
+    override fun onInit(status: Int) {
+        if (status == TextToSpeech.SUCCESS) {
+            val resVi = tts?.setLanguage(Locale("vi", "VN"))
+            if (resVi == TextToSpeech.LANG_MISSING_DATA || resVi == TextToSpeech.LANG_NOT_SUPPORTED) {
+                tts?.language = Locale.getDefault()
+            }
+            tts?.setPitch(1.12f)
+            tts?.setSpeechRate(1.02f)
+            ttsReady = true
+        }
     }
 
     private fun handlePickedModel(uri: Uri) {
@@ -147,6 +187,21 @@ class MainActivity : AppCompatActivity() {
     inner class LocalAiBridge {
 
         @JavascriptInterface
+        fun speak(text: String) {
+            if (!ttsReady || text.isBlank()) return
+            runOnUiThread {
+                tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "vyvy_utt_${System.currentTimeMillis()}")
+            }
+        }
+
+        @JavascriptInterface
+        fun stopSpeak() {
+            runOnUiThread {
+                tts?.stop()
+            }
+        }
+
+        @JavascriptInterface
         fun pickModelFile() {
             runOnUiThread {
                 val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -192,6 +247,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        try {
+            tts?.stop()
+            tts?.shutdown()
+        } catch (_: Throwable) {
+        }
         try {
             LlamaBridge.nativeRelease()
         } catch (_: Throwable) {
