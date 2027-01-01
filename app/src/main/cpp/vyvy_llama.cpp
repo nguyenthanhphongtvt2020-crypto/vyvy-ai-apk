@@ -26,12 +26,10 @@ static void free_llama() {
 
 static void clear_kv_cache(llama_context* ctx) {
     if (!ctx) return;
-#if defined(LLAMA_API_VERSION) || 1
     llama_memory_t mem = llama_get_memory(ctx);
     if (mem) {
         llama_memory_clear(mem, true);
     }
-#endif
 }
 
 static std::string trim_copy(const std::string& s) {
@@ -66,18 +64,18 @@ Java_com_example_vyvyairi_LlamaBridge_nativeLoad(JNIEnv* env, jobject /*thiz*/, 
     }
 
     unsigned int hw = std::thread::hardware_concurrency();
-    int threads = (hw > 0) ? std::min(6, std::max(2, static_cast<int>(hw) / 2)) : 4;
+    int threads = (hw > 0) ? std::min(4, std::max(2, static_cast<int>(hw) / 2)) : 3;
 
     llama_context_params cparams = llama_context_default_params();
-    cparams.n_ctx = 512;
-    cparams.n_batch = 256;
-    cparams.n_ubatch = 256;
+    cparams.n_ctx = 384;
+    cparams.n_batch = 128;
+    cparams.n_ubatch = 128;
     cparams.n_threads = threads;
     cparams.n_threads_batch = threads;
 
     g_ctx = llama_init_from_model(g_model, cparams);
     if (!g_ctx) {
-        LOGE("Khong th tao llama_context cho: %s", model_path.c_str());
+        LOGE("Khong the tao llama_context cho: %s", model_path.c_str());
         free_llama();
         return JNI_FALSE;
     }
@@ -130,7 +128,7 @@ Java_com_example_vyvyairi_LlamaBridge_nativeGenerate(
         return env->NewStringUTF("[buồn] Không tách được token cho câu hỏi này.");
     }
 
-    const int max_prompt_tokens = 384;
+    const int max_prompt_tokens = 280;
     if (n_tokens > max_prompt_tokens) {
         tokens.erase(tokens.begin(), tokens.begin() + (n_tokens - max_prompt_tokens));
         n_tokens = max_prompt_tokens;
@@ -138,7 +136,7 @@ Java_com_example_vyvyairi_LlamaBridge_nativeGenerate(
 
     clear_kv_cache(g_ctx);
 
-    const int chunk_size = 256;
+    const int chunk_size = 128;
     for (int i = 0; i < n_tokens; i += chunk_size) {
         int cur_len = std::min(chunk_size, n_tokens - i);
         llama_batch batch = llama_batch_get_one(tokens.data() + i, cur_len);
@@ -158,14 +156,14 @@ Java_com_example_vyvyairi_LlamaBridge_nativeGenerate(
     llama_sampler_chain_add(smpl, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
 
     std::string output;
-    int limit = (max_tokens > 0 && max_tokens <= 96) ? max_tokens : 64;
+    int limit = (max_tokens > 0 && max_tokens <= 64) ? max_tokens : 48;
 
     for (int i = 0; i < limit; ++i) {
         llama_token tok = llama_sampler_sample(smpl, g_ctx, -1);
         if (llama_vocab_is_eog(vocab, tok)) break;
 
         char buf[256];
-        int n = llama_token_to_piece(vocab, tok, buf, static_cast<int>(sizeof(buf)), 0, true);
+        int n = llama_token_to_piece(vocab, tok, buf, static_cast<int>(sizeof(buf)), 0, false);
         if (n > 0) {
             output.append(buf, static_cast<size_t>(n));
         }
