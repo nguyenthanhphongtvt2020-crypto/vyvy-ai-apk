@@ -157,7 +157,7 @@
 
   <script>
     (function () {
-      const BASE_SYSTEM_PROMPT = 'Bạn là Vy Vy, AI cá nhân thân thiện, xưng em gọi anh, trả lời ngắn gọn. Đầu câu gắn 1 thẻ [chào], [chạm_má], [cười], [buồn], [bất_ngờ], [giận], [suy_nghĩ], [chán], [tự_hào] hoặc [lo_lắng].';
+      const BASE_SYSTEM_PROMPT = 'Bạn là Vy Vy, AI cá nhân thân thiện, xưng em gọi anh, trả lời 1-2 câu ngắn. Đầu câu gắn 1 thẻ [chào], [chạm_má], [cười], [buồn], [bất_ngờ], [giận], [suy_nghĩ], [chán], [tự_hào] hoặc [lo_lắng].';
       const DEFAULT_MOOD = { label: 'Mặc định', file: '1973.png' };
       const MOOD_ASSETS = {
         idle:      DEFAULT_MOOD,
@@ -215,7 +215,7 @@
       const guideInputEl = document.getElementById('guideInput');
       const inputEl = document.getElementById('input');
 
-      window.onerror = function (msg, src, line) {
+      window.onerror = function (msg) {
         if (statusEl) statusEl.textContent = 'JS: ' + String(msg || 'lỗi');
         return false;
       };
@@ -228,11 +228,11 @@
       } catch (e) {}
 
       function buildSystemPrompt() {
-        const topGuides = guides.slice(-5);
+        const topGuides = guides.slice(-3);
         const guideText = topGuides.length
-          ? '\nHướng dẫn:\n' + topGuides.map((g, i) => `${i + 1}. ${g}`).join('\n')
+          ? '\nQuy tắc: ' + topGuides.join('; ')
           : '';
-        return `${BASE_SYSTEM_PROMPT}\nThân mật: ${affinity}/100.${guideText}`;
+        return `${BASE_SYSTEM_PROMPT} Thân mật: ${affinity}/100.${guideText}`;
       }
 
       function setBusy(state) {
@@ -250,7 +250,7 @@
           busyTimer = setTimeout(() => {
             setBusy(false);
             statusEl.textContent = modelLoaded ? `Sẵn sàng: ${modelLabel || 'model'}` : 'Chưa nạp .gguf';
-          }, 180000);
+          }, 90000);
         } else {
           statusEl.textContent = modelLoaded ? `Sẵn sàng: ${modelLabel || 'model'}` : 'Chưa nạp .gguf';
         }
@@ -363,11 +363,11 @@
       function sanitizeForSpeech(text) {
         return String(text || '')
           .replace(/\[[^\]]*\]/g, ' ')
-          .replace(/[*_`#~]/g, ' ')
+          .replace(/[*_`#~<>]/g, ' ')
           .replace(/[\u2600-\u27BF]/g, ' ')
           .replace(/\s+/g, ' ')
           .trim()
-          .slice(0, 420);
+          .slice(0, 320);
       }
 
       function speakAndReturn(text, fallbackMs = 3000) {
@@ -377,7 +377,7 @@
           moodTimer = setTimeout(resetToDefault, fallbackMs);
           return;
         }
-        const estimatedMs = Math.min(15000, Math.max(fallbackMs, plainText.length * 85));
+        const estimatedMs = Math.min(12000, Math.max(fallbackMs, plainText.length * 85));
 
         let spokeNative = false;
         if (window.LocalAI && typeof window.LocalAI.speak === 'function') {
@@ -387,7 +387,7 @@
           } catch (e) {}
         }
 
-        if (!spokeNative && 'speechSynthesis' in window) {
+        if ('speechSynthesis' in window) {
           try {
             window.speechSynthesis.cancel();
             const u = new SpeechSynthesisUtterance(plainText);
@@ -395,7 +395,6 @@
             u.onend = () => resetToDefault();
             u.onerror = () => { moodTimer = setTimeout(resetToDefault, fallbackMs); };
             window.speechSynthesis.speak(u);
-            return;
           } catch (e) {}
         }
 
@@ -549,6 +548,8 @@
           if ('speechSynthesis' in window) {
             try { window.speechSynthesis.cancel(); } catch (e) {}
           }
+        } else {
+          speakAndReturn('Voice đã bật lại nha anh.', 1800);
         }
       };
       document.getElementById('modelBtn').onclick = () => {
@@ -575,4 +576,4 @@
     })();
   </script>
 </body>
-</html>
+</html>l>
