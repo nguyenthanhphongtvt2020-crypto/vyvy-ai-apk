@@ -157,7 +157,7 @@
 
   <script>
     (function () {
-      const BASE_SYSTEM_PROMPT = 'Bạn là Vy Vy, AI cá nhân thân thiện, xưng em gọi anh, trả lời 1-2 câu ngắn. Đầu câu gắn 1 thẻ [chào], [chạm_má], [cười], [buồn], [bất_ngờ], [giận], [suy_nghĩ], [chán], [tự_hào] hoặc [lo_lắng].';
+      const BASE_SYSTEM_PROMPT = 'Bạn là Vy Vy, xưng em gọi anh, trả lời ngắn 1 câu tiếng Việt tự nhiên. Đầu câu gắn 1 thẻ [chào], [chạm_má], [cười], [buồn], [bất_ngờ], [giận], [suy_nghĩ], [chán], [tự_hào] hoặc [lo_lắng].';
       const DEFAULT_MOOD = { label: 'Mặc định', file: '1973.png' };
       const MOOD_ASSETS = {
         idle:      DEFAULT_MOOD,
@@ -192,6 +192,7 @@
       let modelLabel = '';
       let greeted = false;
       let busy = false;
+      let isTouchTurn = false;
       let lastUserText = '';
       let lastSensitiveTouch = 0;
       let moodTimer = null;
@@ -228,10 +229,8 @@
       } catch (e) {}
 
       function buildSystemPrompt() {
-        const topGuides = guides.slice(-3);
-        const guideText = topGuides.length
-          ? '\nQuy tắc: ' + topGuides.join('; ')
-          : '';
+        const topGuides = guides.slice(-2);
+        const guideText = topGuides.length ? ' Quy tắc: ' + topGuides.join('; ') : '';
         return `${BASE_SYSTEM_PROMPT} Thân mật: ${affinity}/100.${guideText}`;
       }
 
@@ -248,9 +247,10 @@
             statusEl.textContent = `Đang suy nghĩ... (${elapsed}s)`;
           }, 1000);
           busyTimer = setTimeout(() => {
+            isTouchTurn = false;
             setBusy(false);
             statusEl.textContent = modelLoaded ? `Sẵn sàng: ${modelLabel || 'model'}` : 'Chưa nạp .gguf';
-          }, 90000);
+          }, 60000);
         } else {
           statusEl.textContent = modelLoaded ? `Sẵn sàng: ${modelLabel || 'model'}` : 'Chưa nạp .gguf';
         }
@@ -314,13 +314,8 @@
         try { encoded = encodeURIComponent(clean); } catch (e) {}
         const ascii = ASCII_ALIAS[clean] || clean;
         return [...new Set([
-          clean,
-          encoded,
-          ascii,
-          '1973.png',
-          `vyvy/${clean}`,
-          `vyvy/${ascii}`,
-          'vyvy/1973.png'
+          clean, encoded, ascii, '1973.png',
+          `vyvy/${clean}`, `vyvy/${ascii}`, 'vyvy/1973.png'
         ])];
       }
 
@@ -363,11 +358,11 @@
       function sanitizeForSpeech(text) {
         return String(text || '')
           .replace(/\[[^\]]*\]/g, ' ')
-          .replace(/[*_`#~<>]/g, ' ')
+          .replace(/[*_`#~<>|]/g, ' ')
           .replace(/[\u2600-\u27BF]/g, ' ')
           .replace(/\s+/g, ' ')
           .trim()
-          .slice(0, 320);
+          .slice(0, 220);
       }
 
       function speakAndReturn(text, fallbackMs = 3000) {
@@ -377,13 +372,13 @@
           moodTimer = setTimeout(resetToDefault, fallbackMs);
           return;
         }
-        const estimatedMs = Math.min(12000, Math.max(fallbackMs, plainText.length * 85));
+        const estimatedMs = Math.min(10000, Math.max(fallbackMs, plainText.length * 85));
 
-        let spokeNative = false;
         if (window.LocalAI && typeof window.LocalAI.speak === 'function') {
           try {
             window.LocalAI.speak(plainText);
-            spokeNative = true;
+            moodTimer = setTimeout(resetToDefault, estimatedMs);
+            return;
           } catch (e) {}
         }
 
@@ -395,10 +390,11 @@
             u.onend = () => resetToDefault();
             u.onerror = () => { moodTimer = setTimeout(resetToDefault, fallbackMs); };
             window.speechSynthesis.speak(u);
+            return;
           } catch (e) {}
         }
 
-        moodTimer = setTimeout(resetToDefault, spokeNative ? estimatedMs : fallbackMs);
+        moodTimer = setTimeout(resetToDefault, fallbackMs);
       }
 
       function appendMsg(role, text, save = true) {
@@ -458,8 +454,9 @@
         triggerMood(moodHint, 10000);
 
         if (modelLoaded && window.LocalAI && typeof window.LocalAI.generateReply === 'function') {
+          isTouchTurn = true;
           setBusy(true);
-          const touchPrompt = `Anh chạm vào ${zoneName} (thân mật ${affinity}/100). Phản ứng ngắn gọn.`;
+          const touchPrompt = `Hãy trả lời đúng 1 câu khi anh chạm vào ${zoneName} của em (thân mật ${affinity}/100).`;
           lastUserText = touchPrompt;
           window.LocalAI.generateReply(buildSystemPrompt(), touchPrompt);
         } else {
@@ -506,6 +503,7 @@
         if (isTrainingMessage(text)) setAffinity(3);
 
         if (window.LocalAI && typeof window.LocalAI.generateReply === 'function') {
+          isTouchTurn = false;
           setBusy(true);
           triggerMood('thinking', 30000);
           window.LocalAI.generateReply(buildSystemPrompt(), text);
@@ -517,15 +515,21 @@
       window.onModelReady = function (name, ok) {
         modelLoaded = Boolean(ok);
         modelLabel = String(name || '');
+        isTouchTurn = false;
         setBusy(false);
         dotEl.classList.toggle('ok', modelLoaded);
         statusEl.textContent = modelLoaded ? `Sẵn sàng: ${modelLabel}` : `Trạng thái: ${modelLabel}`;
       };
 
       window.onAiReply = function (raw) {
+        const wasTouch = isTouchTurn;
+        isTouchTurn = false;
         setBusy(false);
         const mood = detectMoodFromText(raw, lastUserText);
-        const clean = String(raw || '').replace(/\[(chào|chạm_má|cười|buồn|bất_ngờ|giận|giận_dỗi|dỗi|suy_nghĩ|chán|buồn_ngủ|ngủ|tự_hào|lo_lắng|vui|ngại|ngạc nhiên|ngoan|lắng nghe)\]/gi, '').trim() || 'Em nghe đây anh.';
+        const fallback = wasTouch ? 'Model chưa phản hồi chạm, anh thử chạm lại nha.' : 'Model chưa xuất chữ, anh hỏi lại ngắn hơn nha.';
+        const clean = String(raw || '')
+          .replace(/\[(chào|chạm_má|cười|buồn|bất_ngờ|giận|giận_dỗi|dỗi|suy_nghĩ|chán|buồn_ngủ|ngủ|tự_hào|lo_lắng|vui|ngại|ngạc nhiên|ngoan|lắng nghe)\]/gi, '')
+          .trim() || fallback;
         const holdMs = Math.min(6000, Math.max(2200, clean.length * 65));
         triggerMood(mood, holdMs);
         appendMsg('ai', clean);
@@ -576,4 +580,4 @@
     })();
   </script>
 </body>
-</html>l>
+</html>
