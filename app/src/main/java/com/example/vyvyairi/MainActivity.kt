@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
@@ -117,15 +118,24 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
-            val resVi = tts?.setLanguage(Locale("vi", "VN"))
-            if (resVi == TextToSpeech.LANG_MISSING_DATA || resVi == TextToSpeech.LANG_NOT_SUPPORTED) {
-                val resDef = tts?.setLanguage(Locale.getDefault())
-                if (resDef == TextToSpeech.LANG_MISSING_DATA || resDef == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    tts?.language = Locale.US
+            val engine = tts ?: return
+            val viRes = engine.setLanguage(Locale("vi", "VN"))
+            if (viRes == TextToSpeech.LANG_MISSING_DATA || viRes == TextToSpeech.LANG_NOT_SUPPORTED) {
+                val defRes = engine.setLanguage(Locale.getDefault())
+                if (defRes == TextToSpeech.LANG_MISSING_DATA || defRes == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    engine.language = Locale.US
                 }
             }
-            tts?.setPitch(1.12f)
-            tts?.setSpeechRate(1.02f)
+            engine.setPitch(1.12f)
+            engine.setSpeechRate(1.02f)
+            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {}
+                override fun onDone(utteranceId: String?) {}
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) {
+                    Log.w("VyVyTts", "Utterance error: $utteranceId")
+                }
+            })
             ttsReady = true
         } else {
             Log.w("VyVyTts", "TTS init failed: $status")
@@ -220,39 +230,23 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun splitSpeechChunks(text: String, maxLen: Int): List<String> {
-        if (text.length <= maxLen) return listOf(text)
-        val result = mutableListOf<String>()
-        var start = 0
-        while (start < text.length) {
-            var end = (start + maxLen).coerceAtMost(text.length)
-            if (end < text.length) {
-                val cut = text.lastIndexOfAny(charArrayOf('.', '!', '?', ',', ';'), end)
-                if (cut > start + 40) end = cut + 1
-            }
-            val piece = text.substring(start, end).trim()
-            if (piece.isNotEmpty()) result.add(piece)
-            start = end
-        }
-        return result
-    }
-
     inner class LocalAiBridge {
 
         @JavascriptInterface
         fun speak(text: String) {
-            val cleaned = text.replace("\r", " ").replace("\n", " ").trim()
+            val cleaned = text
+                .replace(Regex("\\[[^\\]]*\\]"), " ")
+                .replace(Regex("[\\r\\n]+"), " ")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+                .take(220)
             if (cleaned.isBlank()) return
             runOnUiThread {
                 val engine = tts ?: return@runOnUiThread
-                val chunks = splitSpeechChunks(cleaned, 220)
-                chunks.forEachIndexed { index, part ->
-                    val mode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-                    val uttId = "vyvy_utt_${System.currentTimeMillis()}_$index"
-                    val r = engine.speak(part, mode, null, uttId)
-                    if (r == TextToSpeech.ERROR) {
-                        Log.w("VyVyTts", "TTS speak error (ready=$ttsReady) at chunk $index")
-                    }
+                val uttId = "vyvy_utt_${System.currentTimeMillis()}"
+                val r = engine.speak(cleaned, TextToSpeech.QUEUE_FLUSH, null, uttId)
+                if (r == TextToSpeech.ERROR) {
+                    Log.w("VyVyTts", "TTS speak error (ready=$ttsReady) for: $cleaned")
                 }
             }
         }
@@ -306,7 +300,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         append("<|im_end|>\n")
                         append("<|im_start|>assistant\n")
                     }
-                    LlamaBridge.nativeGenerate(prompt, 64)
+                    LlamaBridge.nativeGenerate(prompt, 48)
                 } catch (e: Throwable) {
                     "[buồn] Lỗi lõi suy luận: ${e.message ?: e::class.java.simpleName}"
                 } finally {
